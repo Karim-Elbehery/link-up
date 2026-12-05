@@ -1,0 +1,68 @@
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #f2f2f7;
+}
+main {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 12px;
+}
+input,
+select,
+textarea,
+button {
+    font-size: 16px;
+    padding: 10px;
+    margin: 4px 0;
+    width: 100%;
+}
+textarea {
+    resize: none;
+    font-family: inherit;
+}
+button {
+    background: #0a84ff;
+    color: #fff;
+    border: 0;
+    border-radius: 8px;
+}
+#log {
+    list-style: none;
+    padding: 0;
+    height: 55vh;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 8px;
+}
+/* pre-wrap keeps the line breaks and spaces exactly as the sender typed them */
+#log li {
+    margin: 6px 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    max-width: 80%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+#log li.me {
+    background: #0a84ff;
+    color: #fff;
+    margin-left: auto;
+}
+#log li.them {
+    background: #e5e5ea;
+}
+.row {
+    display: flex;
+    gap: 6px;
+}
+.row button {
+    width: 90px;
+}
+#status {
+    font-size: 13px;
+    color: #666;
+}

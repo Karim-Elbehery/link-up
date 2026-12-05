@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>CSEN 503 Messenger</title>
+        <link rel="stylesheet" href="style.css" />
+    </head>
+    <body>
+        <main>
+            <section id="login">
+                <h1>Messenger</h1>
+                <input
+                    id="username"
+                    placeholder="Your name"
+                    autocomplete="off"
+                />
+                <select id="protocol">
+                    <option value="json">Protocol A - JSON</option>
+                    <option value="compact">Protocol B - Compact</option>
+                </select>
+                <button id="connectBtn">Connect</button>
+            </section>
+
+            <section id="chat" hidden>
+                <div id="status">connecting...</div>
+                <input
+                    id="to"
+                    placeholder="Send to (username)"
+                    autocomplete="off"
+                />
+                <ul id="log"></ul>
+                <div class="row">
+                    <!-- textarea so messages can have several lines (Shift+Enter = new line, Enter = send) -->
+                    <textarea
+                        id="text"
+                        rows="2"
+                        placeholder="Type a message"
+                    ></textarea>
+                    <button id="sendBtn">Send</button>
+                </div>
+            </section>
+        </main>
+        <!-- TODO (C): load a pure-JS crypto library locally (see docs/PLAN.md: WebCrypto needs HTTPS). -->
+        <script src="compact.js"></script>
+        <script src="app.js"></script>
+    </body>
+</html>
