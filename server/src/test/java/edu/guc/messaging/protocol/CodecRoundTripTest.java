@@ -73,4 +73,41 @@ class CodecRoundTripTest {
             new JsonCodec().decode("not json")
         );
     }
+
+    @Test
+    void compactRejectsTooManyFields() {
+        assertThrows(ProtocolException.class, () ->
+            new CompactCodec().decode("C|id|ali|sara|1|1||extra")
+        );
+    }
+
+    @Test
+    void compactRejectsEmptyFrame() {
+        // "".split gives one field, so the count check catches it
+        assertThrows(ProtocolException.class, () ->
+            new CompactCodec().decode("")
+        );
+    }
+
+    @Test
+    void compactRejectsBadNumber() {
+        assertThrows(ProtocolException.class, () ->
+            new CompactCodec().decode("C|id|ali|sara|abc|1|")
+        );
+    }
+
+    @Test
+    void compactRejectsBadBase64() {
+        assertThrows(ProtocolException.class, () ->
+            new CompactCodec().decode("C|id|ali|sara|1|1|%%%not-base64")
+        );
+    }
+
+    @Test
+    void compactDecodesBlankFieldsButRouterMustReject() throws Exception {
+        // The codec only checks the SHAPE of a frame, not whether fields are meaningful.
+        // Blank 'to' decodes fine; rejecting it is MessageRouter's job (B2 validation).
+        Message m = new CompactCodec().decode("C|id|ali||1|1|");
+        assertEquals("", m.to());
+    }
 }

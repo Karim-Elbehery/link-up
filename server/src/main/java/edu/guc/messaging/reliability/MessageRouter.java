@@ -7,6 +7,7 @@ import edu.guc.messaging.server.ClientSession;
 import edu.guc.messaging.server.ConnectionManager;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Decides what to do with every decoded message. OWNER: Member B.
@@ -15,6 +16,9 @@ import java.util.Set;
  * Replace the TODOs to reach "no loss, no duplication, sync on reconnect".
  */
 public final class MessageRouter {
+
+    // B1: IDs of CHAT messages already processed. In-memory for now; B6 moves this into the DB.
+    private final Set<String> seen = ConcurrentHashMap.newKeySet();
 
     private final ConnectionManager connections;
     private final MetricsRegistry metrics;
@@ -29,7 +33,8 @@ public final class MessageRouter {
 
     public void handle(ClientSession session, Message msg) {
         switch (msg.type()) {
-            case PING -> session.send( // heartbeat: echo it back. Not counted in metrics.
+            case PING -> session.send(
+                // heartbeat: echo it back. Not counted in metrics.
                 Message.of(MessageType.PING, msg.from(), "")
             );
             case HELLO -> {
@@ -42,15 +47,52 @@ public final class MessageRouter {
                 // TODO (B): replay missed messages (same as SYNC with the client's last seq).
             }
             case CHAT -> {
-                // TODO (B) 1. DEDUP: if msg.msgId() was already processed, ACK again and stop.
-                // TODO (B) 2. SEQUENCE: assign the next GLOBAL seq number (repository.nextSeq()).
-                // TODO (B) 3. PERSIST: save to MessageRepository BEFORE acknowledging.
+                // B2: validate first. A blank msgId would make unrelated messages look like duplicates.
+                if (
+                    isBlank(msg.msgId()) ||
+                    isBlank(msg.from()) ||
+                    isBlank(msg.to())
+                ) {
+                    reply(
+                        session,
+                        Message.of(
+                            MessageType.ERROR,
+                            "",
+                            "CHAT needs msgId, from and to"
+                        )
+                    );
+                    return;
+                } else if (
+                    hasPipe(msg.from()) ||
+                    hasPipe(msg.to()) ||
+                    hasPipe(msg.msgId())
+                ) {
+                    reply(
+                        session,
+                        Message.of(
+                            MessageType.ERROR,
+                            "",
+                            "msgId, from and to must not contain '|'"
+                        )
+                    );
+                    return;
+                }
+
+                // B1: atomic check-and-remember. add() returns false if the ID was already there.
+                if (!seen.add(msg.msgId())) {
+                    reply(
+                        session,
+                        Message.of(MessageType.ACK, msg.from(), msg.msgId())
+                    );
+                    return; // duplicate: ACK again so the sender stops retrying, deliver nothing
+                }
+
+                // TODO (B) 2. SEQUENCE   3. PERSIST (before the ACK)
                 reply(
                     session,
                     Message.of(MessageType.ACK, msg.from(), msg.msgId())
                 );
-                // 4. DELIVER to every device of the recipient AND the sender's other devices.
-                //    Offline users get it later through SYNC (needs step 3).
+
                 Set<ClientSession> targets = new LinkedHashSet<>();
                 targets.addAll(connections.findAllByUsername(msg.to()));
                 targets.addAll(connections.findAllByUsername(msg.from()));
@@ -72,5 +114,14 @@ public final class MessageRouter {
     private void reply(ClientSession target, Message message) {
         int chars = target.send(message);
         metrics.messageSent(chars);
+    }
+
+    // Helpers
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    private static boolean hasPipe(String s) {
+        return s != null && s.indexOf('|') >= 0;
     }
 }
