@@ -8,7 +8,6 @@ import edu.guc.messaging.server.ConnectionManager;
 import edu.guc.messaging.storage.MessageRepository;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Decides what to do with every decoded message. OWNER: Member B.
@@ -19,7 +18,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MessageRouter {
 
     // B1: IDs of CHAT messages already processed. In-memory for now; B6 moves this into the DB.
-    private final Set<String> seen = ConcurrentHashMap.newKeySet();
     private final MessageRepository repository;
 
     private final ConnectionManager connections;
@@ -48,7 +46,7 @@ public final class MessageRouter {
                     Message.of(MessageType.ACK, msg.from(), msg.msgId())
                 );
                 // TODO (A+B): body = login token -> reject with ERROR if AuthService says invalid.
-                // TODO (B): replay missed messages (same as SYNC with the client's last seq).
+                // TODO (B): no replay here; the client sends SYNC right after
             }
             case CHAT -> {
                 // B2: validate first. A blank msgId would make unrelated messages look like duplicates.
@@ -82,15 +80,7 @@ public final class MessageRouter {
                     return;
                 }
 
-                // B1: atomic check-and-remember. add() returns false if the ID was already there.
-                if (!seen.add(msg.msgId())) {
-                    reply(
-                        session,
-                        Message.of(MessageType.ACK, msg.from(), msg.msgId())
-                    );
-                    return; // duplicate: ACK again so the sender stops retrying, deliver nothing
-                }
-                // B4: stamp a global seq, then SAVE before ACK.
+                // B4/B6: stamp a global seq, then SAVE before ACK. The DB (msg_id PRIMARY KEY) is the dedup.
                 Message stored = new Message(
                     msg.msgId(),
                     MessageType.CHAT,
@@ -105,7 +95,6 @@ public final class MessageRouter {
                 try {
                     isNew = repository.save(stored);
                 } catch (RuntimeException e) {
-                    seen.remove(msg.msgId()); // save failed: allow the retry to be processed
                     reply(
                         session,
                         Message.of(
@@ -114,10 +103,10 @@ public final class MessageRouter {
                             "could not store message"
                         )
                     );
-                    return; // no ACK, so the phone keeps it pending and resends
+                    return; // no ACK: the phone keeps it pending and resends
                 }
                 if (!isNew) {
-                    // already in the DB (e.g. seen before a restart)
+                    // duplicate (resend, lost ACK, or seen before a restart): ACK again, deliver nothing
                     reply(
                         session,
                         Message.of(MessageType.ACK, msg.from(), msg.msgId())
@@ -137,7 +126,32 @@ public final class MessageRouter {
                 targets.forEach(target -> reply(target, stored)); // send the STORED copy, it has the seq
             }
             case SYNC -> {
-                // TODO (B): body = last seq the client has; send everything newer from the DB.
+                // B5: body = highest seq the client already has ("" or "0" = send everything).
+                String user = msg.from();
+                if (isBlank(user)) {
+                    reply(
+                        session,
+                        Message.of(MessageType.ERROR, "", "SYNC needs from")
+                    );
+                    return;
+                }
+                long lastSeq;
+                try {
+                    lastSeq = isBlank(msg.body())
+                        ? 0
+                        : Long.parseLong(msg.body().trim());
+                } catch (NumberFormatException e) {
+                    reply(
+                        session,
+                        Message.of(
+                            MessageType.ERROR,
+                            "",
+                            "SYNC body must be a number"
+                        )
+                    );
+                    return;
+                }
+                replay(session, user, lastSeq);
             }
             case ACK -> {
                 // TODO (B): client confirmed delivery -> mark delivered (stop retrying).
@@ -160,5 +174,19 @@ public final class MessageRouter {
 
     private static boolean hasPipe(String s) {
         return s != null && s.indexOf('|') >= 0;
+    }
+
+    /** Sends every stored message newer than lastSeq to this one session, one frame each, in seq order. */
+    private void replay(ClientSession session, String user, long lastSeq) {
+        try {
+            for (Message m : repository.findForUserAfter(user, lastSeq)) {
+                reply(session, m);
+            }
+        } catch (RuntimeException e) {
+            reply(
+                session,
+                Message.of(MessageType.ERROR, "", "could not read history")
+            );
+        }
     }
 }

@@ -110,4 +110,27 @@ class CodecRoundTripTest {
         Message m = new CompactCodec().decode("C|id|ali||1|1|");
         assertEquals("", m.to());
     }
+
+    @Test
+    void jsonNullLiteralIsAProtocolError() {
+        assertThrows(ProtocolException.class, () ->
+            new JsonCodec().decode("null")
+        );
+    }
+
+    @Test
+    void jsonMissingFieldsBecomeEmptyStrings() throws Exception {
+        Message m = new JsonCodec().decode("{\"type\":\"SYNC\"}");
+        assertEquals("", m.from());
+        assertEquals("", m.body());
+    }
+
+    @Test
+    void sameFrameDecodesToTheSameMessageInBothProtocols() throws Exception {
+        Message a = new JsonCodec().decode(
+            "{\"msgId\":\"m1\",\"type\":\"CHAT\",\"from\":\"ali\",\"to\":\"sara\",\"seq\":5,\"timestamp\":99,\"body\":\"hi | \\\\n\"}"
+        );
+        Message b = new CompactCodec().decode(new CompactCodec().encode(a));
+        assertEquals(a, b);
+    }
 }

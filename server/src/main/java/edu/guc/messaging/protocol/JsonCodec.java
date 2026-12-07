@@ -30,10 +30,24 @@ public final class JsonCodec implements ProtocolCodec {
     public Message decode(String raw) throws ProtocolException {
         try {
             Message m = mapper.readValue(raw, Message.class);
-            if (m.type() == null) throw new ProtocolException("Missing 'type'");
-            return m;
+            if (m == null || m.type() == null) throw new ProtocolException(
+                "Missing 'type'"
+            );
+            return new Message(
+                nz(m.msgId()),
+                m.type(),
+                nz(m.from()),
+                nz(m.to()),
+                m.seq(),
+                m.timestamp(),
+                nz(m.body())
+            );
         } catch (JsonProcessingException e) {
             throw new ProtocolException("Invalid JSON frame", e);
         }
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 }

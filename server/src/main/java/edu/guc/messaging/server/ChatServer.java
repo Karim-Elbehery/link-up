@@ -40,6 +40,7 @@ public final class ChatServer {
     private final ConnectionManager connections = new ConnectionManager();
     private final MessageRouter router;
     private final MessageRepository repository;
+    private Javalin app; // set in start(), needed by stop()
 
     public ChatServer(
         ServerConfig config,
@@ -53,7 +54,7 @@ public final class ChatServer {
     }
 
     public void start() {
-        Javalin app = Javalin.create(cfg -> {
+        app = Javalin.create(cfg -> {
             cfg.staticFiles.add("/public", Location.CLASSPATH);
             // Clients send a PING every ~3 s, so a healthy connection is never idle for 10 s.
             // TODO (A): verify this compiles with Javalin 6.3.0 and that airplane mode drops the
@@ -140,5 +141,12 @@ public final class ChatServer {
     /** For tests / debugging. */
     public Map<String, Object> stats() {
         return metrics.snapshot();
+    }
+
+    /** Stops the HTTP/WebSocket server. Used by tests (and could be used by a shutdown hook). */
+    public void stop() {
+        if (this.app != null) {
+            app.stop();
+        }
     }
 }

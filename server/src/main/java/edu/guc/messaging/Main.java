@@ -24,5 +24,6 @@ public final class Main {
 
         ChatServer server = new ChatServer(config, metrics, messages);
         server.start();
+        Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
     }
 }

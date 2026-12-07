@@ -41,3 +41,9 @@ NOTE: Compact Codec contains no escaping on pipe symbols ( | ), so users are for
 - Client creates a unique `msgId`; server ignores a repeated `msgId` but still ACKs it
 - Server saves the message before sending the ACK; client resends until ACKed
 - On reconnect the client sends SYNC with its last seq; the server replays newer messages one frame each
+
+### View SQLite DB Command:
+
+```
+python -c "import sqlite3; [print(r) for r in sqlite3.connect('messaging.db').execute('select seq,msg_id,sender,recipient,body from messages order by seq')]"
+```
