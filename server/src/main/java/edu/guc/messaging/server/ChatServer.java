@@ -9,6 +9,7 @@ import edu.guc.messaging.protocol.MessageType;
 import edu.guc.messaging.protocol.ProtocolCodec;
 import edu.guc.messaging.protocol.ProtocolException;
 import edu.guc.messaging.reliability.MessageRouter;
+import edu.guc.messaging.storage.MessageRepository;
 import io.javalin.Javalin;
 import io.javalin.http.staticfiles.Location;
 import java.time.Duration;
@@ -38,11 +39,17 @@ public final class ChatServer {
     private final MetricsRegistry metrics;
     private final ConnectionManager connections = new ConnectionManager();
     private final MessageRouter router;
+    private final MessageRepository repository;
 
-    public ChatServer(ServerConfig config, MetricsRegistry metrics) {
+    public ChatServer(
+        ServerConfig config,
+        MetricsRegistry metrics,
+        MessageRepository repository
+    ) {
         this.config = config;
         this.metrics = metrics;
-        this.router = new MessageRouter(connections, metrics);
+        this.repository = repository;
+        this.router = new MessageRouter(connections, metrics, repository);
     }
 
     public void start() {
