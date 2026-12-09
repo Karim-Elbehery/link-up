@@ -9,6 +9,7 @@ import edu.guc.messaging.protocol.MessageType;
 import edu.guc.messaging.protocol.ProtocolCodec;
 import edu.guc.messaging.protocol.ProtocolException;
 import edu.guc.messaging.reliability.MessageRouter;
+import edu.guc.messaging.storage.MessageRepository;
 import io.javalin.Javalin;
 import io.javalin.http.staticfiles.Location;
 import java.time.Duration;
@@ -41,16 +42,27 @@ public final class ChatServer {
     private final ConnectionManager connections = new ConnectionManager();
     private final MessageRouter router;
     private final AuthService authService;
+    private final MessageRepository repository;
+    private Javalin app; // set in start(), needed by stop()
 
-    public ChatServer(ServerConfig config, MetricsRegistry metrics) {
+
+    public ChatServer(
+        ServerConfig config,
+        MetricsRegistry metrics,
+        MessageRepository repository
+    ) {
         this.config = config;
         this.metrics = metrics;
+<<<<<<< HEAD
         this.authService = new AuthService();
-        this.router = new MessageRouter(connections, metrics);
+        
+        this.repository = repository;
+        this.router = new MessageRouter(connections, metrics, repository);
+>>>>>>> 7eebce02b11f98e8df9139a8a28e330b530c8b61
     }
 
     public void start() {
-        Javalin app = Javalin.create(cfg -> {
+        app = Javalin.create(cfg -> {
             cfg.staticFiles.add("/public", Location.CLASSPATH);
             // Clients send a PING every ~3 s, so a healthy connection is never idle for 10 s.
             // TODO (A): verify this compiles with Javalin 6.3.0 and that airplane mode drops the
@@ -173,5 +185,12 @@ public final class ChatServer {
     /** For tests / debugging. */
     public Map<String, Object> stats() {
         return metrics.snapshot();
+    }
+
+    /** Stops the HTTP/WebSocket server. Used by tests (and could be used by a shutdown hook). */
+    public void stop() {
+        if (this.app != null) {
+            app.stop();
+        }
     }
 }
