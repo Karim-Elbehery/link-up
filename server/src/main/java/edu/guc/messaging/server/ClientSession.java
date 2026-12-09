@@ -38,7 +38,9 @@ public final class ClientSession {
         // Only one thread may write to a WebSocket at a time.
         synchronized (this) {
             ctx.send(raw);
+            return raw.length();
+        }catch (Exception e){
+            return 0;
         }
-        return raw.length();
     }
 }

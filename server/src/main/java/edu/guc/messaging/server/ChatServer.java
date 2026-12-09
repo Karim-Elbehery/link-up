@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import edu.guc.messaging.auth.AuthService;
+import java.util.Optional;
 
 /**
  * HTTP + WebSocket server. OWNER: Member A.
@@ -38,10 +40,12 @@ public final class ChatServer {
     private final MetricsRegistry metrics;
     private final ConnectionManager connections = new ConnectionManager();
     private final MessageRouter router;
+    private final AuthService authService;
 
     public ChatServer(ServerConfig config, MetricsRegistry metrics) {
         this.config = config;
         this.metrics = metrics;
+        this.authService = new AuthService();
         this.router = new MessageRouter(connections, metrics);
     }
 
@@ -58,6 +62,42 @@ public final class ChatServer {
 
         app.get("/stats", ctx -> ctx.json(metrics.snapshot()));
         app.get("/health", ctx -> ctx.result("ok"));
+        app.post("/api/register", ctx -> {
+                var body = ctx.bodyAsClass(java.util.Map.class);
+                String username = body.get("username") == null ? "" : body.get("username").toString().trim();
+                String password = body.get("password") == null ? "" : body.get("password").toString();
+                if (username.isEmpty() || password.isEmpty()) {
+                    ctx.status(400).json(java.util.Map.of("error", "username and password required"));
+                    return;
+                }
+                try {
+                    authService.register(username, password);
+                    ctx.status(201).json(java.util.Map.of("username", username));
+                } catch (IllegalArgumentException e) {
+                    ctx.status(409).json(java.util.Map.of("error", e.getMessage()));
+                }
+        }
+        );
+
+        app.post("/api/login", ctx -> {
+                var body = ctx.bodyAsClass(java.util.Map.class);
+                String username = body.get("username") == null ? "" : body.get("username").toString().trim();
+                String password = body.get("password") == null ? "" : body.get("password").toString();
+                if (username.isEmpty() || password.isEmpty()) {
+                    ctx.status(400).json(java.util.Map.of("error", "username and password required"));
+                    return;
+                }
+                var token = authService.login(username, password);
+                if (token.isEmpty()) {
+                    ctx.status(401).json(java.util.Map.of("error", "invalid credentials"));
+                    return;
+                }
+                ctx.status(200).json(java.util.Map.of(
+                    "username", username,
+                    "token", token.get()
+                 ));
+        }
+        );
         // TODO (A): POST /api/register and POST /api/login (see auth/AuthService).
 
         registerWebSocket(app, "/ws/json", new JsonCodec());

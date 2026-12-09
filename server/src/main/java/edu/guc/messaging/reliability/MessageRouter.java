@@ -1,5 +1,6 @@
 package edu.guc.messaging.reliability;
 
+import edu.guc.messaging.auth.AuthService;
 import edu.guc.messaging.metrics.MetricsRegistry;
 import edu.guc.messaging.protocol.Message;
 import edu.guc.messaging.protocol.MessageType;
@@ -7,6 +8,7 @@ import edu.guc.messaging.server.ClientSession;
 import edu.guc.messaging.server.ConnectionManager;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.Optional;
 
 /**
  * Decides what to do with every decoded message. OWNER: Member B.
@@ -18,6 +20,7 @@ public final class MessageRouter {
 
     private final ConnectionManager connections;
     private final MetricsRegistry metrics;
+    private final AuthService authService;
 
     public MessageRouter(
         ConnectionManager connections,
@@ -26,14 +29,28 @@ public final class MessageRouter {
         this.connections = connections;
         this.metrics = metrics;
     }
-
+    public void setAuthorService(AuthService authService){
+        this.authService = authService;
+    }
     public void handle(ClientSession session, Message msg) {
         switch (msg.type()) {
             case PING -> session.send( // heartbeat: echo it back. Not counted in metrics.
                 Message.of(MessageType.PING, msg.from(), "")
             );
             case HELLO -> {
-                session.setUsername(msg.from());
+                if(authService != null){
+                    Optional<String> username = authService.usernameForToken(msg.body());
+                    if(username.isEmpty()){
+                         reply(
+                            session,
+                            Message.of(MessageType.ERROR, msg.from(), "Invalid Token")
+                            );
+                            return;
+                      }
+                      session.setUsername(username.get());
+                } else{
+                    session.setUsername(msg.from());
+                }
                 reply(
                     session,
                     Message.of(MessageType.ACK, msg.from(), msg.msgId())
