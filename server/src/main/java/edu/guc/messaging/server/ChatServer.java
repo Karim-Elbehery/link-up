@@ -1,5 +1,6 @@
 package edu.guc.messaging.server;
 
+import edu.guc.messaging.auth.AuthService;
 import edu.guc.messaging.config.ServerConfig;
 import edu.guc.messaging.metrics.MetricsRegistry;
 import edu.guc.messaging.protocol.CompactCodec;
@@ -9,15 +10,16 @@ import edu.guc.messaging.protocol.MessageType;
 import edu.guc.messaging.protocol.ProtocolCodec;
 import edu.guc.messaging.protocol.ProtocolException;
 import edu.guc.messaging.reliability.MessageRouter;
+import edu.guc.messaging.storage.DuplicateUserException;
 import edu.guc.messaging.storage.MessageRepository;
 import io.javalin.Javalin;
+import io.javalin.http.Context;
 import io.javalin.http.staticfiles.Location;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import edu.guc.messaging.auth.AuthService;
-import java.util.Optional;
 
 /**
  * HTTP + WebSocket server. OWNER: Member A.
@@ -45,28 +47,53 @@ public final class ChatServer {
     private final MessageRepository repository;
     private Javalin app; // set in start(), needed by stop()
 
+    /** Production constructor: auth service is used for HTTP auth and for WebSocket identity. */
+    public ChatServer(
+        ServerConfig config,
+        MetricsRegistry metrics,
+        AuthService authService,
+        MessageRepository repository
+    ) {
+        this(config, metrics, authService, repository, authService != null);
+    }
 
+    /**
+     * Explicit switch used while the browser client has no login screen (C5):
+     * keep registration/login working through {@code authService}, but leave
+     * WebSocket identity in no-auth mode.
+     */
+    public ChatServer(
+        ServerConfig config,
+        MetricsRegistry metrics,
+        AuthService authService,
+        MessageRepository repository,
+        boolean enforceWebSocketAuth
+    ) {
+        this.config = config;
+        this.metrics = metrics;
+        this.authService = authService;
+        this.repository = repository;
+        this.router = new MessageRouter(
+            connections,
+            metrics,
+            repository,
+            enforceWebSocketAuth ? authService : null
+        );
+    }
+
+    /** Test/legacy overload: no auth service, WebSocket auth disabled. */
     public ChatServer(
         ServerConfig config,
         MetricsRegistry metrics,
         MessageRepository repository
     ) {
-        this.config = config;
-        this.metrics = metrics;
-<<<<<<< HEAD
-        this.authService = new AuthService();
-        
-        this.repository = repository;
-        this.router = new MessageRouter(connections, metrics, repository);
->>>>>>> 7eebce02b11f98e8df9139a8a28e330b530c8b61
+        this(config, metrics, null, repository, false);
     }
 
     public void start() {
         app = Javalin.create(cfg -> {
             cfg.staticFiles.add("/public", Location.CLASSPATH);
             // Clients send a PING every ~3 s, so a healthy connection is never idle for 10 s.
-            // TODO (A): verify this compiles with Javalin 6.3.0 and that airplane mode drops the
-            //           active-connection count within ~10 s.
             cfg.jetty.modifyWebSocketServletFactory(factory ->
                 factory.setIdleTimeout(IDLE_TIMEOUT)
             );
@@ -74,43 +101,72 @@ public final class ChatServer {
 
         app.get("/stats", ctx -> ctx.json(metrics.snapshot()));
         app.get("/health", ctx -> ctx.result("ok"));
+
         app.post("/api/register", ctx -> {
-                var body = ctx.bodyAsClass(java.util.Map.class);
-                String username = body.get("username") == null ? "" : body.get("username").toString().trim();
-                String password = body.get("password") == null ? "" : body.get("password").toString();
-                if (username.isEmpty() || password.isEmpty()) {
-                    ctx.status(400).json(java.util.Map.of("error", "username and password required"));
-                    return;
-                }
-                try {
-                    authService.register(username, password);
-                    ctx.status(201).json(java.util.Map.of("username", username));
-                } catch (IllegalArgumentException e) {
-                    ctx.status(409).json(java.util.Map.of("error", e.getMessage()));
-                }
-        }
-        );
+            if (authService == null) {
+                ctx.status(503).json(Map.of("error", "authentication disabled"));
+                return;
+            }
+            Map<String, Object> body = readBody(ctx);
+            if (body == null) {
+                ctx.status(400).json(Map.of("error", "JSON body required"));
+                return;
+            }
+            String username = text(body.get("username")).trim();
+            String password = text(body.get("password"));
+            if (username.isEmpty() || password.isEmpty()) {
+                ctx.status(400).json(
+                    Map.of("error", "username and password required")
+                );
+                return;
+            }
+            try {
+                authService.register(username, password);
+                ctx.status(201).json(Map.of("username", username));
+            } catch (DuplicateUserException e) {
+                ctx.status(409).json(Map.of("error", message(e)));
+            } catch (IllegalArgumentException e) {
+                ctx.status(400).json(Map.of("error", message(e)));
+            } catch (IllegalStateException e) {
+                log.error("register failed", e);
+                ctx.status(500).json(Map.of("error", message(e)));
+            }
+        });
 
         app.post("/api/login", ctx -> {
-                var body = ctx.bodyAsClass(java.util.Map.class);
-                String username = body.get("username") == null ? "" : body.get("username").toString().trim();
-                String password = body.get("password") == null ? "" : body.get("password").toString();
-                if (username.isEmpty() || password.isEmpty()) {
-                    ctx.status(400).json(java.util.Map.of("error", "username and password required"));
-                    return;
-                }
-                var token = authService.login(username, password);
+            if (authService == null) {
+                ctx.status(503).json(Map.of("error", "authentication disabled"));
+                return;
+            }
+            Map<String, Object> body = readBody(ctx);
+            if (body == null) {
+                ctx.status(400).json(Map.of("error", "JSON body required"));
+                return;
+            }
+            String username = text(body.get("username")).trim();
+            String password = text(body.get("password"));
+            if (username.isEmpty() || password.isEmpty()) {
+                ctx.status(400).json(
+                    Map.of("error", "username and password required")
+                );
+                return;
+            }
+            try {
+                Optional<String> token = authService.login(username, password);
                 if (token.isEmpty()) {
-                    ctx.status(401).json(java.util.Map.of("error", "invalid credentials"));
+                    ctx.status(401).json(Map.of("error", "invalid credentials"));
                     return;
                 }
-                ctx.status(200).json(java.util.Map.of(
-                    "username", username,
-                    "token", token.get()
-                 ));
-        }
-        );
-        // TODO (A): POST /api/register and POST /api/login (see auth/AuthService).
+                ctx.status(200).json(
+                    Map.of("username", username, "token", token.get())
+                );
+            } catch (IllegalArgumentException e) {
+                ctx.status(400).json(Map.of("error", message(e)));
+            } catch (IllegalStateException e) {
+                log.error("login failed", e);
+                ctx.status(500).json(Map.of("error", message(e)));
+            }
+        });
 
         registerWebSocket(app, "/ws/json", new JsonCodec());
         registerWebSocket(app, "/ws/compact", new CompactCodec());
@@ -141,13 +197,13 @@ public final class ChatServer {
                 try {
                     Message msg = codec.decode(raw);
                     if (msg.type() != MessageType.PING) {
-                        metrics.messageReceived(raw.length());
+                        metrics.messageReceived(codec.name(), raw.length());
                         // The TA inspects this log in the encryption check: bodies must be ciphertext.
                         log.info("RX [{}] {}", codec.name(), raw);
                     }
                     router.handle(session, msg);
                 } catch (ProtocolException e) {
-                    metrics.messageReceived(raw.length());
+                    metrics.messageReceived(codec.name(), raw.length());
                     metrics.protocolError();
                     log.warn("Bad frame [{}] {}", codec.name(), raw);
                     session.send(
@@ -180,6 +236,24 @@ public final class ChatServer {
                 ) metrics.connectionClosed();
             });
         });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> readBody(Context ctx) {
+        try {
+            Object parsed = ctx.bodyAsClass(Map.class);
+            return parsed instanceof Map ? (Map<String, Object>) parsed : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private static String message(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
     /** For tests / debugging. */

@@ -1,4 +1,4 @@
-package benchmark;
+package edu.guc.messaging.benchmark;
 
 import java.io.FileWriter;
 import java.io.IOException;
@@ -26,21 +26,30 @@ public final class LoadClient {
     private static final int SAMPLES_PER_CLIENT = 12; // >= 10 samples each
 
     public static void main(String[] args) throws Exception {
-        String wsUrl = args.length > 0 ? args[0] : "ws://localhost:7070/ws/json";
-        Path csvPath = args.length > 1 ? Path.of(args[1]) : Path.of("benchmark/scalability.csv");
+        String wsUrl =
+            args.length > 0 ? args[0] : "ws://localhost:7070/ws/json";
+        Path csvPath =
+            args.length > 1
+                ? Path.of(args[1])
+                : Path.of("benchmark/scalability.csv");
 
         if (csvPath.getParent() != null) {
             Files.createDirectories(csvPath.getParent());
         }
 
         HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
 
         List<BenchmarkRow> rows = new ArrayList<>();
 
         for (int n : CLIENT_COUNTS) {
-            BenchmarkRow row = runScenario(client, URI.create(wsUrl), n, SAMPLES_PER_CLIENT);
+            BenchmarkRow row = runScenario(
+                client,
+                URI.create(wsUrl),
+                n,
+                SAMPLES_PER_CLIENT
+            );
             rows.add(row);
         }
 
@@ -49,22 +58,37 @@ public final class LoadClient {
         System.out.println("\nCSV written to: " + csvPath.toAbsolutePath());
     }
 
-    private static BenchmarkRow runScenario(HttpClient client, URI uri, int numClients, int samplesPerClient)
-            throws Exception {
-        List<Double> latenciesMs = Collections.synchronizedList(new ArrayList<>());
+    private static BenchmarkRow runScenario(
+        HttpClient client,
+        URI uri,
+        int numClients,
+        int samplesPerClient
+    ) throws Exception {
+        List<Double> latenciesMs = Collections.synchronizedList(
+            new ArrayList<>()
+        );
         CountDownLatch readyLatch = new CountDownLatch(numClients);
         CountDownLatch doneLatch = new CountDownLatch(numClients);
-        List<WebSocket> sockets = Collections.synchronizedList(new ArrayList<>());
+        List<WebSocket> sockets = Collections.synchronizedList(
+            new ArrayList<>()
+        );
 
         for (int c = 0; c < numClients; c++) {
             final int clientIndex = c;
-            ConcurrentHashMap<String, Long> sendTimesNs = new ConcurrentHashMap<>();
-            CountDownLatch clientSamplesLatch = new CountDownLatch(samplesPerClient);
+            ConcurrentHashMap<String, Long> sendTimesNs =
+                new ConcurrentHashMap<>();
+            CountDownLatch clientSamplesLatch = new CountDownLatch(
+                samplesPerClient
+            );
 
-            CompletableFuture<WebSocket> wsFuture = client.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofSeconds(10))
-                    .buildAsync(uri, new WebSocket.Listener() {
-                        private final StringBuilder textBuffer = new StringBuilder();
+            CompletableFuture<WebSocket> wsFuture = client
+                .newWebSocketBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .buildAsync(
+                    uri,
+                    new WebSocket.Listener() {
+                        private final StringBuilder textBuffer =
+                            new StringBuilder();
 
                         @Override
                         public void onOpen(WebSocket webSocket) {
@@ -74,7 +98,11 @@ public final class LoadClient {
                         }
 
                         @Override
-                        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                        public CompletionStage<?> onText(
+                            WebSocket webSocket,
+                            CharSequence data,
+                            boolean last
+                        ) {
                             textBuffer.append(data);
                             if (last) {
                                 String payload = textBuffer.toString();
@@ -84,7 +112,9 @@ public final class LoadClient {
                                     if (payload.contains(id)) {
                                         Long prev = sendTimesNs.remove(id);
                                         if (prev != null) {
-                                            latenciesMs.add((nowNs - prev) / 1_000_000.0);
+                                            latenciesMs.add(
+                                                (nowNs - prev) / 1_000_000.0
+                                            );
                                             clientSamplesLatch.countDown();
                                         }
                                     }
@@ -95,12 +125,16 @@ public final class LoadClient {
                         }
 
                         @Override
-                        public void onError(WebSocket webSocket, Throwable error) {
+                        public void onError(
+                            WebSocket webSocket,
+                            Throwable error
+                        ) {
                             while (clientSamplesLatch.getCount() > 0) {
                                 clientSamplesLatch.countDown();
                             }
                         }
-                    });
+                    }
+                );
 
             wsFuture.join();
 
@@ -108,13 +142,32 @@ public final class LoadClient {
                 try {
                     WebSocket ws = wsFuture.join();
                     String user = "load_user_" + clientIndex;
-                    ws.sendText("{\"type\":\"HELLO\",\"from\":\"" + user + "\",\"to\":\"server\",\"body\":\"bench\"}", true);
+                    ws.sendText(
+                        "{\"type\":\"HELLO\",\"from\":\"" +
+                            user +
+                            "\",\"to\":\"server\",\"body\":\"bench\"}",
+                        true
+                    );
 
                     for (int i = 0; i < samplesPerClient; i++) {
-                        String msgId = "bench-" + clientIndex + "-" + i + "-" + System.nanoTime();
+                        String msgId =
+                            "bench-" +
+                            clientIndex +
+                            "-" +
+                            i +
+                            "-" +
+                            System.nanoTime();
                         sendTimesNs.put(msgId, System.nanoTime());
-                        String frame = "{\"type\":\"CHAT\",\"msgId\":\"" + msgId + "\",\"from\":\"" + user
-                                + "\",\"to\":\"" + user + "\",\"body\":\"ping-" + i + "\"}";
+                        String frame =
+                            "{\"type\":\"CHAT\",\"msgId\":\"" +
+                            msgId +
+                            "\",\"from\":\"" +
+                            user +
+                            "\",\"to\":\"" +
+                            user +
+                            "\",\"body\":\"ping-" +
+                            i +
+                            "\"}";
                         ws.sendText(frame, true);
                         Thread.sleep(25);
                     }
@@ -132,15 +185,23 @@ public final class LoadClient {
 
         for (WebSocket ws : sockets) {
             try {
-                ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(2, TimeUnit.SECONDS);
-            } catch (Exception ignored) {
-            }
+                ws.sendClose(WebSocket.NORMAL_CLOSURE, "done").get(
+                    2,
+                    TimeUnit.SECONDS
+                );
+            } catch (Exception ignored) {}
         }
 
-        double[] sorted = latenciesMs.stream().mapToDouble(Double::doubleValue).toArray();
+        double[] sorted = latenciesMs
+            .stream()
+            .mapToDouble(Double::doubleValue)
+            .toArray();
         Arrays.sort(sorted);
 
-        double avg = sorted.length == 0 ? 0.0 : Arrays.stream(sorted).average().orElse(0.0);
+        double avg =
+            sorted.length == 0
+                ? 0.0
+                : Arrays.stream(sorted).average().orElse(0.0);
         double p95 = percentile(sorted, 95.0);
         return new BenchmarkRow(numClients, sorted.length, avg, p95);
     }
@@ -154,36 +215,48 @@ public final class LoadClient {
         return sorted[idx];
     }
 
-    private static void writeCsv(Path csvPath, List<BenchmarkRow> rows) throws IOException {
-        try (PrintWriter out = new PrintWriter(new FileWriter(csvPath.toFile()))) {
+    private static void writeCsv(
+        Path csvPath,
+        List<BenchmarkRow> rows
+    ) throws IOException {
+        try (
+            PrintWriter out = new PrintWriter(new FileWriter(csvPath.toFile()))
+        ) {
             out.println("clients,samples,avg_latency_ms,p95_latency_ms");
             for (BenchmarkRow r : rows) {
                 out.printf(
-                        Locale.US,
-                        "%d,%d,%.3f,%.3f%n",
-                        r.clients,
-                        r.samples,
-                        r.avgLatencyMs,
-                        r.p95LatencyMs
+                    Locale.US,
+                    "%d,%d,%.3f,%.3f%n",
+                    r.clients,
+                    r.samples,
+                    r.avgLatencyMs,
+                    r.p95LatencyMs
                 );
             }
         }
     }
 
     private static void printTable(List<BenchmarkRow> rows) {
-        System.out.println("| Clients (N) | Samples | Avg Latency (ms) | p95 Latency (ms) |");
+        System.out.println(
+            "| Clients (N) | Samples | Avg Latency (ms) | p95 Latency (ms) |"
+        );
         System.out.println("| --- | --- | --- | --- |");
         for (BenchmarkRow r : rows) {
             System.out.printf(
-                    Locale.US,
-                    "| %d | %d | %.2f | %.2f |%n",
-                    r.clients,
-                    r.samples,
-                    r.avgLatencyMs,
-                    r.p95LatencyMs
+                Locale.US,
+                "| %d | %d | %.2f | %.2f |%n",
+                r.clients,
+                r.samples,
+                r.avgLatencyMs,
+                r.p95LatencyMs
             );
         }
     }
 
-    private record BenchmarkRow(int clients, int samples, double avgLatencyMs, double p95LatencyMs) {}
+    private record BenchmarkRow(
+        int clients,
+        int samples,
+        double avgLatencyMs,
+        double p95LatencyMs
+    ) {}
 }

@@ -32,12 +32,12 @@
                             cell.textContent = Math.round(v * 100) / 100;
                         } else if (v !== null && typeof v === "object") {
                             cell.textContent = Object.entries(v)
-                            .map(([pk, pv]) => ${pk}: ${pv})
-                            .join(", ");
+                                .map(([pk, pv]) => `${pk}: ${pv}`)
+                                .join(", ");
                         } else {
                             cell.textContent = v;
                         }
-                }
+                    }
                 } catch (e) {
                     /* server not reachable: keep the last values */
                 }

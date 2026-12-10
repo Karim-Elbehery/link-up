@@ -15,9 +15,10 @@ public final class UserRepository {
         this.db = db;
     }
 
-    /** TODO (A): INSERT a new user; fail if the username already exists. */
+    /** Inserts a new user. @throws DuplicateUserException if the username already exists. */
     public void create(String username, String passwordHash) {
-        String sql = "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)";
+        String sql =
+            "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)";
         long now = System.currentTimeMillis();
         Connection conn = db.connection();
         try {
@@ -28,16 +29,27 @@ public final class UserRepository {
                     ps.setLong(3, now);
                     int rows = ps.executeUpdate();
                     if (rows == 0) {
-                        throw new UnsupportedOperationException("Failed to create user: " + username);
+                        throw new IllegalStateException(
+                            "Failed to create user: " + username
+                        );
                     }
                 }
             }
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("Failed to create user: " + username, e);
+            if (isUniqueViolation(e)) {
+                throw new DuplicateUserException(
+                    "Username already exists: " + username,
+                    e
+                );
+            }
+            throw new IllegalStateException(
+                "Failed to create user: " + username,
+                e
+            );
         }
     }
 
-    /** TODO (A): SELECT the stored password hash for this user, if any. */
+    /** Selects the stored password hash for this user, if any. */
     public Optional<String> findPasswordHash(String username) {
         String sql = "SELECT password_hash FROM users WHERE username = ?";
         Connection conn = db.connection();
@@ -57,13 +69,17 @@ public final class UserRepository {
                 }
             }
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("Failed to find password hash for user " + username, e);
+            throw new IllegalStateException(
+                "Failed to find password hash for user " + username,
+                e
+            );
         }
     }
 
-    /** TODO (A): INSERT into sessions. Tokens live in SQLite so they survive a server restart. */
+    /** Inserts into sessions. Tokens live in SQLite so they survive a server restart. */
     public void saveToken(String token, String username) {
-        String sql = "INSERT OR REPLACE INTO sessions (token, username, created_at) VALUES (?, ?, ?)";
+        String sql =
+            "INSERT OR REPLACE INTO sessions (token, username, created_at) VALUES (?, ?, ?)";
         long now = System.currentTimeMillis();
         Connection conn = db.connection();
         try {
@@ -74,16 +90,21 @@ public final class UserRepository {
                     ps.setLong(3, now);
                     int rows = ps.executeUpdate();
                     if (rows == 0) {
-                        throw new UnsupportedOperationException("Failed to save token for user: " + username);
+                        throw new IllegalStateException(
+                            "Failed to save token for user: " + username
+                        );
                     }
                 }
             }
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("Failed to save token for user: " + username, e);
+            throw new IllegalStateException(
+                "Failed to save token for user: " + username,
+                e
+            );
         }
     }
 
-    /** TODO (A): SELECT username FROM sessions WHERE token = ? */
+    /** Selects username FROM sessions WHERE token = ? */
     public Optional<String> findUsernameByToken(String token) {
         String sql = "SELECT username FROM sessions WHERE token = ?";
         Connection conn = db.connection();
@@ -103,7 +124,18 @@ public final class UserRepository {
                 }
             }
         } catch (SQLException e) {
-            throw new UnsupportedOperationException("Failed to find username for token", e);
+            throw new IllegalStateException(
+                "Failed to find username for token",
+                e
+            );
         }
+    }
+
+    private static boolean isUniqueViolation(SQLException e) {
+        String message = e.getMessage();
+        return (
+            message != null &&
+            message.contains("UNIQUE constraint failed")
+        ) || e.getErrorCode() == 19; // SQLITE_CONSTRAINT
     }
 }

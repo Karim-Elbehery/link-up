@@ -8,36 +8,37 @@ import edu.guc.messaging.server.ClientSession;
 import edu.guc.messaging.server.ConnectionManager;
 import edu.guc.messaging.storage.MessageRepository;
 import java.util.LinkedHashSet;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Decides what to do with every decoded message. OWNER: Member B.
  *
- * The version below is only a walking skeleton (no persistence, no dedup).
- * Replace the TODOs to reach "no loss, no duplication, sync on reconnect".
+ * Persistence and de-duplication are DB-backed (B1-B6). When an
+ * {@link AuthService} is supplied, HELLO must carry a valid token and
+ * CHAT/SYNC take their identity from the authenticated session instead
+ * of the client-supplied {@code from} field.
  */
 public final class MessageRouter {
 
-    // B1: IDs of CHAT messages already processed. In-memory for now; B6 moves this into the DB.
     private final MessageRepository repository;
-
     private final ConnectionManager connections;
     private final MetricsRegistry metrics;
+    /** Null means "no authentication" (tests and the temporary no-auth client mode). */
     private final AuthService authService;
 
     public MessageRouter(
         ConnectionManager connections,
         MetricsRegistry metrics,
-        MessageRepository repository
+        MessageRepository repository,
+        AuthService authService
     ) {
         this.connections = connections;
         this.metrics = metrics;
         this.repository = repository;
-    }
-    public void setAuthorService(AuthService authService){
         this.authService = authService;
     }
+
     public void handle(ClientSession session, Message msg) {
         switch (msg.type()) {
             case PING -> session.send(
@@ -45,31 +46,69 @@ public final class MessageRouter {
                 Message.of(MessageType.PING, msg.from(), "")
             );
             case HELLO -> {
-                if(authService != null){
-                    Optional<String> username = authService.usernameForToken(msg.body());
-                    if(username.isEmpty()){
-                         reply(
+                if (authService != null) {
+                    Optional<String> username = authService.usernameForToken(
+                        msg.body()
+                    );
+                    if (username.isEmpty()) {
+                        reply(
                             session,
-                            Message.of(MessageType.ERROR, msg.from(), "Invalid Token")
-                            );
-                            return;
-                      }
-                      session.setUsername(username.get());
-                } else{
+                            Message.of(
+                                MessageType.ERROR,
+                                "",
+                                "invalid token"
+                            )
+                        );
+                        return;
+                    }
+                    session.setUsername(username.get());
+                } else {
                     session.setUsername(msg.from());
                 }
                 reply(
                     session,
-                    Message.of(MessageType.ACK, msg.from(), msg.msgId())
+                    Message.of(
+                        MessageType.ACK,
+                        session.username(),
+                        msg.msgId()
+                    )
                 );
-                // TODO (A+B): body = login token -> reject with ERROR if AuthService says invalid.
-                // TODO (B): no replay here; the client sends SYNC right after
+                // No replay here; the client sends SYNC right after.
             }
             case CHAT -> {
+                String from;
+                if (authService != null) {
+                    from = session.username();
+                    if (isBlank(from)) {
+                        reply(
+                            session,
+                            Message.of(
+                                MessageType.ERROR,
+                                "",
+                                "HELLO first"
+                            )
+                        );
+                        return;
+                    }
+                    if (!isBlank(msg.from()) && !from.equals(msg.from())) {
+                        reply(
+                            session,
+                            Message.of(
+                                MessageType.ERROR,
+                                from,
+                                "from does not match authenticated user"
+                            )
+                        );
+                        return;
+                    }
+                } else {
+                    from = msg.from();
+                }
+
                 // B2: validate first. A blank msgId would make unrelated messages look like duplicates.
                 if (
                     isBlank(msg.msgId()) ||
-                    isBlank(msg.from()) ||
+                    isBlank(from) ||
                     isBlank(msg.to())
                 ) {
                     reply(
@@ -82,7 +121,7 @@ public final class MessageRouter {
                     );
                     return;
                 } else if (
-                    hasPipe(msg.from()) ||
+                    hasPipe(from) ||
                     hasPipe(msg.to()) ||
                     hasPipe(msg.msgId())
                 ) {
@@ -101,7 +140,7 @@ public final class MessageRouter {
                 Message stored = new Message(
                     msg.msgId(),
                     MessageType.CHAT,
-                    msg.from(),
+                    from,
                     msg.to(),
                     repository.nextSeq(),
                     msg.timestamp(),
@@ -126,32 +165,41 @@ public final class MessageRouter {
                     // duplicate (resend, lost ACK, or seen before a restart): ACK again, deliver nothing
                     reply(
                         session,
-                        Message.of(MessageType.ACK, msg.from(), msg.msgId())
+                        Message.of(MessageType.ACK, from, msg.msgId())
                     );
                     return;
                 }
 
                 reply(
                     session,
-                    Message.of(MessageType.ACK, msg.from(), msg.msgId())
+                    Message.of(MessageType.ACK, from, msg.msgId())
                 );
 
                 Set<ClientSession> targets = new LinkedHashSet<>();
                 targets.addAll(connections.findAllByUsername(msg.to()));
-                targets.addAll(connections.findAllByUsername(msg.from()));
+                targets.addAll(connections.findAllByUsername(from));
                 targets.remove(session);
                 targets.forEach(target -> reply(target, stored)); // send the STORED copy, it has the seq
             }
             case SYNC -> {
-                // B5: body = highest seq the client already has ("" or "0" = send everything).
-                String user = msg.from();
+                // Auth mode: never trust the client-supplied from (history theft).
+                String user = authService != null
+                    ? session.username()
+                    : msg.from();
                 if (isBlank(user)) {
                     reply(
                         session,
-                        Message.of(MessageType.ERROR, "", "SYNC needs from")
+                        Message.of(
+                            MessageType.ERROR,
+                            "",
+                            authService != null
+                                ? "HELLO first"
+                                : "SYNC needs from"
+                        )
                     );
                     return;
                 }
+                // B5: body = highest seq the client already has ("" or "0" = send everything).
                 long lastSeq;
                 try {
                     lastSeq = isBlank(msg.body())
@@ -181,7 +229,9 @@ public final class MessageRouter {
 
     private void reply(ClientSession target, Message message) {
         int chars = target.send(message);
-        metrics.messageSent(chars);
+        if (chars > 0) {
+            metrics.messageSent(chars);
+        }
     }
 
     // Helpers
