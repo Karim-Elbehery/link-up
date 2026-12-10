@@ -5,9 +5,9 @@ A real-time chat application. One laptop runs the **server** (Java); each phone 
 - **Server:** Java 21, Maven, Javalin (HTTP + WebSocket), SQLite
 - **Client:** plain HTML/CSS/JavaScript (works in a phone browser, no install)
 - **Team:**
-  - Karim Elbehery -- 64-4140 -- T-25
-  - Salma Islam -- 64-XXXX -- T-XX
-  - Adam Mohamed -- 64-XXXX -- T-XX
+  - Karim Elbehery -- 64-4140
+  - Salma Islam -- 64-25819
+  - Adam Mohamed -- 64-1157
 
 ## Features
 

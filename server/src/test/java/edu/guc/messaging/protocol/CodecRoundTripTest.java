@@ -133,4 +133,20 @@ class CodecRoundTripTest {
         Message b = new CompactCodec().decode(new CompactCodec().encode(a));
         assertEquals(a, b);
     }
+
+    @Test
+    void compactGoldenFrame() throws Exception {
+        CompactCodec c = new CompactCodec();
+        Message m = new Message(
+            "m1",
+            MessageType.CHAT,
+            "ali",
+            "sara",
+            5,
+            99,
+            "a|b\n"
+        );
+        assertEquals("C|m1|ali|sara|5|99|YXxiCg==", c.encode(m));
+        assertEquals(m, c.decode("C|m1|ali|sara|5|99|YXxiCg=="));
+    }
 }
