@@ -137,6 +137,9 @@ public final class MessageRouter {
                 }
 
                 // B4/B6: stamp a global seq, then SAVE before ACK. The DB (msg_id PRIMARY KEY) is the dedup.
+                // Note: nextSeq() runs before save(), so a duplicate resend consumes a seq
+                // number and leaves a gap. That is acceptable: msg_id uniqueness is the
+                // dedup key, and SYNC/replay only compares seq with ">".
                 Message stored = new Message(
                     msg.msgId(),
                     MessageType.CHAT,

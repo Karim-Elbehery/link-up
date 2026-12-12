@@ -28,12 +28,26 @@ public final class CompactCodec implements ProtocolCodec {
 
     @Override
     public String encode(Message m) {
+        String msgId = nz(m.msgId());
+        String from = nz(m.from());
+        String to = nz(m.to());
+        // These three fields are not escaped: a '|' would shift every field after it.
+        // Mirrors the client-side check in compact.js.
+        if (
+            msgId.indexOf('|') >= 0 ||
+            from.indexOf('|') >= 0 ||
+            to.indexOf('|') >= 0
+        ) {
+            throw new IllegalArgumentException(
+                "msgId, from and to must not contain '|'"
+            );
+        }
         return String.join(
             SEP,
             code(m.type()),
-            nz(m.msgId()),
-            nz(m.from()),
-            nz(m.to()),
+            msgId,
+            from,
+            to,
             Long.toString(m.seq()),
             Long.toString(m.timestamp()),
             Base64.getEncoder().encodeToString(

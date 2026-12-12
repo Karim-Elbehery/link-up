@@ -54,6 +54,26 @@ class CodecRoundTripTest {
     }
 
     @Test
+    void compactEncodeRejectsPipeInUnescapedFields() {
+        CompactCodec codec = new CompactCodec();
+        assertThrows(IllegalArgumentException.class, () ->
+            codec.encode(
+                new Message("m1", MessageType.CHAT, "a|b", "sara", 1, 1, "hi")
+            )
+        );
+        assertThrows(IllegalArgumentException.class, () ->
+            codec.encode(
+                new Message("m1", MessageType.CHAT, "ali", "s|ara", 1, 1, "hi")
+            )
+        );
+        assertThrows(IllegalArgumentException.class, () ->
+            codec.encode(
+                new Message("m|1", MessageType.CHAT, "ali", "sara", 1, 1, "hi")
+            )
+        );
+    }
+
+    @Test
     void compactRejectsWrongFieldCount() {
         assertThrows(ProtocolException.class, () ->
             new CompactCodec().decode("C|only|three")

@@ -30,8 +30,8 @@ public final class MessageRepository {
     /** INSERT; returns false if this msg_id already exists (= duplicate message). */
     public boolean save(Message m) {
         String sql =
-            "INSERT OR IGNORE INTO messages(msg_id, seq, sender, recipient, body, sent_at) " +
-            "VALUES (?,?,?,?,?,?)";
+            "INSERT INTO messages(msg_id, seq, sender, recipient, body, sent_at) " +
+            "VALUES (?,?,?,?,?,?) ON CONFLICT(msg_id) DO NOTHING";
         synchronized (db.connection()) {
             try (PreparedStatement ps = db.connection().prepareStatement(sql)) {
                 ps.setString(1, m.msgId());
@@ -40,7 +40,8 @@ public final class MessageRepository {
                 ps.setString(4, m.to());
                 ps.setString(5, m.body());
                 ps.setLong(6, m.timestamp());
-                return ps.executeUpdate() == 1; // 0 rows = ignored because msg_id existed
+                // 0 rows = duplicate msg_id only; any other constraint violation throws.
+                return ps.executeUpdate() == 1;
             } catch (SQLException e) {
                 throw new IllegalStateException("save failed", e);
             }

@@ -2,6 +2,7 @@ package edu.guc.messaging.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.guc.messaging.protocol.Message;
@@ -36,6 +37,25 @@ class MessageRepositoryTest {
                 forAli.stream().map(Message::msgId).toList()
             );
             assertEquals(1, repo.findForUserAfter("ali", 2).size()); // only m2 (seq 3)
+        }
+    }
+
+    @Test
+    void nonDuplicateConstraintViolationIsNotSilentlyIgnored() throws Exception {
+        try (Database db = new Database(dir.resolve("bad.db").toString())) {
+            MessageRepository repo = new MessageRepository(db);
+            // body is NOT NULL; INSERT OR IGNORE used to hide this as a fake "duplicate".
+            Message bad = new Message(
+                "bad",
+                MessageType.CHAT,
+                "ali",
+                "sara",
+                repo.nextSeq(),
+                1L,
+                null
+            );
+            assertThrows(IllegalStateException.class, () -> repo.save(bad));
+            assertTrue(repo.findForUserAfter("ali", 0).isEmpty());
         }
     }
 
