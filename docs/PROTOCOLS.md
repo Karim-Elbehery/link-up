@@ -1,49 +1,99 @@
-# Application-Layer Protocols (OWNER: Member B)
+# Application-Layer Protocols
 
 Both protocols run over WebSocket (`/ws/json`, `/ws/compact`) and carry the same logical message:
-`msgId, type, from, to, seq, timestamp, body`. Fill in this file as the code is written; it must match the code exactly.
-
-NOTE: Compact Codec contains no escaping on pipe symbols ( | ), so users are forbidden from having pipes in their usernames
+`msgId, type, from, to, seq, timestamp, body`.
 
 ## Message types (shared)
 
-| Type  | Direction        | Meaning                                     | `body`                                  |
-| ----- | ---------------- | ------------------------------------------- | --------------------------------------- |
-| HELLO | client -> server | "I am `from`"                               | login token                             |
-| CHAT  | both             | chat message                                | text (ciphertext when encryption is on) |
-| ACK   | server -> client | message `body` (a msgId) was received/saved | the acknowledged msgId                  |
-| SYNC  | client -> server | send everything with seq greater than N     | N (last seq seen)                       |
-| PING  | both             | heartbeat every ~3 s                        | empty                                   |
-| ERROR | server -> client | something was rejected                      | reason                                  |
+| Type  | Direction                             | Meaning                           | `body`                                                                        |
+| ----- | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------- |
+| HELLO | client -> server                      | identifies the connection         | login token when WebSocket auth is enabled; empty in the current no-auth mode |
+| CHAT  | client -> server, server -> recipient | chat message                      | message text (plain text today; ciphertext once encryption is implemented)    |
+| ACK   | server -> client                      | "I received/saved this `msgId`"   | the acknowledged `msgId`                                                      |
+| SYNC  | client -> server                      | "replay everything after seq N"   | last seq seen, as a decimal string (empty or `0` = everything)                |
+| PING  | both                                  | heartbeat                         | empty; the server echoes it back                                              |
+| ERROR | server -> client                      | a frame or operation was rejected | reason text                                                                   |
 
-(TODO B: confirm which field carries the acknowledged msgId in ACK and keep it consistent in both protocols.)
+The ACK's `body` is the acknowledged `msgId`; the ACK frame itself has a new `msgId`.
+PING is echoed but not counted in `/stats`; every other received frame is counted.
 
 ## Field meanings
 
-(TODO B: one row per field: type, who sets it, rules, e.g. `seq` is assigned by the server, 0 from clients.)
+| Field       | Set by                                                  | Rules                                                                                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `msgId`     | sender (client or server)                               | unique per logical message; non-empty and pipe-free for CHAT; primary dedup key; server-generated replies get a fresh UUID                                                                                                                         |
+| `type`      | sender                                                  | one of the names above; compact uses `H C A S P E`                                                                                                                                                                                                 |
+| `from`      | client for HELLO/CHAT/SYNC; server for generated frames | username; with WebSocket auth, CHAT/SYNC use the authenticated session and a mismatching `from` is rejected; non-empty and pipe-free for CHAT; server-generated ACK/ERROR/PING frames use `server`, and a delivered CHAT keeps the original sender |
+| `to`        | client for CHAT; server for generated frames            | recipient username; non-empty and pipe-free for CHAT; empty for HELLO/SYNC; ACK and PING echo address the sender; ERROR usually has an empty `to`                                                                                                  |
+| `seq`       | server for CHAT; clients send `0`                       | global increasing number assigned before saving; replies use `0`; SYNC's `body` is the last seq the client has                                                                                                                                     |
+| `timestamp` | client for HELLO/CHAT; server for replies               | epoch milliseconds; not used for ordering (seq is)                                                                                                                                                                                                 |
+| `body`      | sender                                                  | per-type value from the table above; JSON escapes it, compact Base64-encodes the UTF-8 bytes                                                                                                                                                       |
 
 ## Protocol A - JSON
 
-- Format, example frame, validation rules, error cases (TODO B)
+- One JSON object per WebSocket text frame; the keys are the seven fields above.
+- Example:
+
+```json
+{
+  "msgId": "123e4567-e89b-42d3-a456-426614174000",
+  "type": "CHAT",
+  "from": "ali",
+  "to": "sara",
+  "seq": 0,
+  "timestamp": 1760000000000,
+  "body": "hi"
+}
+```
+
+- `type` uses the full names. `seq` and `timestamp` are JSON numbers.
+- Strings are JSON-escaped, so the body may contain `|`, newlines, quotes, Arabic, etc.
+- The server uses Jackson's default strict mapping: unknown fields are rejected. Missing string fields become `""`; `type` is required.
+- CHAT validation: `msgId`, `from` and `to` must be non-empty and pipe-free. With WebSocket auth enabled, `from` must match the authenticated user.
+- Error cases: invalid JSON, missing/unknown `type`, wrong field types, blank CHAT identity fields, or a pipe in `msgId`/`from`/`to`. The server replies with `ERROR` (or reports a `ProtocolException` as `ERROR`).
 
 ## Protocol B - Compact
 
-- Frame: `T|msgId|from|to|seq|timestamp|base64(body)`; `T` is one letter: H, C, A, S, P, E
-- Rules: exactly 7 fields; body is Base64 of UTF-8 so it can hold any character (`|`, newlines, Arabic); example frame and error cases (TODO B)
+- Grammar:
+
+```text
+frame  = type "|" msgId "|" from "|" to "|" seq "|" timestamp "|" base64(body)
+type   = "H" | "C" | "A" | "S" | "P" | "E"
+```
+
+- Exactly 7 fields; empty fields are preserved.
+- `seq` and `timestamp` are decimal signed 64-bit integers.
+- `body` is Base64 of the UTF-8 bytes, so it can contain `|`, newlines, Arabic, etc.
+- `msgId`, `from` and `to` are **not escaped** and must not contain `|`. The server rejects such a CHAT frame with `ERROR`; `CompactCodec.encode` and `compact.js` throw instead of producing a frame whose fields have shifted.
+- Example (body `hello`):
+
+```text
+C|123e4567-e89b-42d3-a456-426614174000|ali|sara|42|1760000000000|aGVsbG8=
+```
+
+- Error cases: field count not equal to 7, unknown type code, non-numeric `seq`/`timestamp`, invalid Base64, or a pipe in `msgId`/`from`/`to`. Invalid Base64 and bad numbers are rejected; malformed UTF-8 is replaced with U+FFFD by the Java decoder, while `compact.js` throws.
+- `client/compact.js` implements the same rules and throws on the same invalid cases; `client/compact.test.js` checks them.
 
 ## How A and B differ
 
-- Named keys vs positional fields; full type names vs one-letter codes; JSON escaping vs Base64 body; tolerant parsing vs strict field count
-- Measured frame size / latency difference (TODO B: link to the benchmark table)
+- Named keys vs positional fields; full type names vs one-letter codes; JSON escaping vs Base64 body; tolerant JSON mapping vs a strict 7-field count.
+- Pipe restriction: JSON can carry a `|` in any string, but compact identity fields cannot. The server therefore rejects pipes in CHAT `msgId`/`from`/`to` for **both** protocols, so a JSON sender cannot produce a message that later breaks a compact recipient.
+- Measured size for the same representative CHAT (UUID `msgId`, `ali` -> `sara`, seq 42, timestamp 1760000000000), counted as UTF-8 bytes:
+  - body `hello`: JSON **137** bytes, compact **73** bytes (64 bytes / 46.7% smaller).
+  - body `مرحبا`: JSON **142** bytes, compact **81** bytes (61 bytes / 43.0% smaller).
+  - These numbers were produced with `client/compact.js` for the frame comparison. The committed scalability benchmark [`server/benchmark/scalability.csv`](../server/benchmark/scalability.csv) exercises **JSON only**, so an A/B latency comparison is not claimed yet.
 
 ## Reliability rules (both protocols)
 
-- Client creates a unique `msgId`; server ignores a repeated `msgId` but still ACKs it
-- Server saves the message before sending the ACK; client resends until ACKed
-- On reconnect the client sends SYNC with its last seq; the server replays newer messages one frame each
+- The client creates a unique `msgId`; the server stores it as a primary key and ignores a repeated `msgId` but still ACKs it.
+- The server saves a CHAT message before sending the ACK; a failed save produces `ERROR` and no ACK.
+- The server assigns the global `seq`. A duplicate resend can consume a seq number and leave a gap, so clients compare `seq > lastSeq`, not contiguity.
+- On reconnect a client sends SYNC with its last seq; the server replays every message where the user is sender or recipient, in seq order, one frame each.
+- Current client limitation: `client/app.js` does not yet send ACKs, resend pending messages, send heartbeats, or send SYNC. Those are server-side capabilities today; see the Status section in the top-level README.
+- With WebSocket auth enabled, HELLO must carry a valid token and CHAT/SYNC take their identity from the session. `Main` currently leaves WebSocket auth off until the browser login screen (C5) can send a token.
 
 ### View SQLite DB Command:
 
-```
+```bash
 python -c "import sqlite3; [print(r) for r in sqlite3.connect('messaging.db').execute('select seq,msg_id,sender,recipient,body from messages order by seq')]"
 ```

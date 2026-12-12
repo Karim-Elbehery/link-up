@@ -27,7 +27,7 @@ function base64ToUtf8(b64) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-// TODO (B): msg = {msgId, type, from, to, seq, timestamp, body}  ->  "C|id|ali|sara|0|1760000000000|aGk="
+// msg = {msgId, type, from, to, seq, timestamp, body}  ->  "C|id|ali|sara|0|1760000000000|aGk="
 function encodeCompact(m) {
   const code = COMPACT_TYPE_TO_CODE[m.type];
   if (!code) throw new Error("Unknown type: " + m.type);
@@ -49,7 +49,7 @@ function encodeCompact(m) {
   ].join("|");
 }
 
-// TODO (B): the reverse. Throw on a wrong field count or unknown type code.
+// The reverse; throws on a wrong field count or unknown type code.
 function decodeCompact(raw) {
   const f = raw.split("|");
   if (f.length !== COMPACT_FIELD_COUNT) {

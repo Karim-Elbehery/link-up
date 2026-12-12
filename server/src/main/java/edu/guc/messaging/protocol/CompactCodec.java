@@ -14,7 +14,7 @@ import java.util.Base64;
  *
  * How it differs from Protocol A (JSON): positional fields instead of named keys, letter type codes,
  * Base64 body instead of JSON escaping, strict field count. Smaller on the wire.
- * TODO (Member B): document the grammar + error cases in docs/PROTOCOLS.md, measure frame size vs JSON.
+ * Grammar, error cases and the measured size difference are in docs/PROTOCOLS.md.
  */
 public final class CompactCodec implements ProtocolCodec {
 

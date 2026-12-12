@@ -55,6 +55,18 @@ java -jar target/messaging-system.jar 8080
 
 Some hotspots block devices from reaching each other (client isolation); use another hotspot or a router in that case.
 
+## Benchmark
+
+With the server running on port 8080:
+
+```bash
+cd server
+java -cp target/classes edu.guc.messaging.benchmark.LoadClient
+# writes benchmark/scalability.csv
+```
+
+`N` is the number of sender/receiver pairs, so each run opens `2N` WebSocket clients. The generator measures the receiver's `CHAT` frame (end-to-end delivery), not server ACK latency. Use `java -cp target/classes ...` after `mvn test`/`mvn compile`; `mvn package` also puts the class in the shaded jar.
+
 ## Documentation
 
 - [`docs/DESIGN.md`](docs/DESIGN.md): architecture, additional features, performance evaluation (source of the PDF report)

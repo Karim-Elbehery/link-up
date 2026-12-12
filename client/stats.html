@@ -18,7 +18,7 @@
         <h1>Server stats</h1>
         <table id="t"></table>
         <script>
-            // OWNER: Member A. TODO (A7): add messages/second and per-protocol counts on the server side.
+            // OWNER: Member A.
             async function refresh() {
                 try {
                     const s = await (await fetch("/stats")).json();

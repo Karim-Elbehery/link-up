@@ -104,7 +104,9 @@ public final class ChatServer {
 
         app.post("/api/register", ctx -> {
             if (authService == null) {
-                ctx.status(503).json(Map.of("error", "authentication disabled"));
+                ctx.status(503).json(
+                    Map.of("error", "authentication disabled")
+                );
                 return;
             }
             Map<String, Object> body = readBody(ctx);
@@ -135,7 +137,9 @@ public final class ChatServer {
 
         app.post("/api/login", ctx -> {
             if (authService == null) {
-                ctx.status(503).json(Map.of("error", "authentication disabled"));
+                ctx.status(503).json(
+                    Map.of("error", "authentication disabled")
+                );
                 return;
             }
             Map<String, Object> body = readBody(ctx);
@@ -154,7 +158,9 @@ public final class ChatServer {
             try {
                 Optional<String> token = authService.login(username, password);
                 if (token.isEmpty()) {
-                    ctx.status(401).json(Map.of("error", "invalid credentials"));
+                    ctx.status(401).json(
+                        Map.of("error", "invalid credentials")
+                    );
                     return;
                 }
                 ctx.status(200).json(
@@ -253,7 +259,9 @@ public final class ChatServer {
     }
 
     private static String message(Exception e) {
-        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return e.getMessage() == null
+            ? e.getClass().getSimpleName()
+            : e.getMessage();
     }
 
     /** For tests / debugging. */
