@@ -7,8 +7,8 @@ Both protocols run over WebSocket (`/ws/json`, `/ws/compact`) and carry the same
 
 | Type  | Direction                             | Meaning                           | `body`                                                                        |
 | ----- | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------- |
-| HELLO | client -> server                      | identifies the connection         | login token when WebSocket auth is enabled; empty in the current no-auth mode |
-| CHAT  | client -> server, server -> recipient | chat message                      | message text (plain text today; ciphertext once encryption is implemented)    |
+| HELLO | client -> server                      | identifies the connection         | login token from `/api/login` (checked by the server)                          |
+| CHAT  | client -> server, server -> recipient | chat message                      | message text, or base64 ciphertext when the passphrase is set                 |
 | ACK   | server -> client                      | "I received/saved this `msgId`"   | the acknowledged `msgId`                                                      |
 | SYNC  | client -> server                      | "replay everything after seq N"   | last seq seen, as a decimal string (empty or `0` = everything)                |
 | PING  | both                                  | heartbeat                         | empty; the server echoes it back                                              |
@@ -89,8 +89,8 @@ C|123e4567-e89b-42d3-a456-426614174000|ali|sara|42|1760000000000|aGVsbG8=
 - The server saves a CHAT message before sending the ACK; a failed save produces `ERROR` and no ACK.
 - The server assigns the global `seq`. A duplicate resend can consume a seq number and leave a gap, so clients compare `seq > lastSeq`, not contiguity.
 - On reconnect a client sends SYNC with its last seq; the server replays every message where the user is sender or recipient, in seq order, one frame each.
-- Current client limitation: `client/app.js` does not yet send ACKs, resend pending messages, send heartbeats, or send SYNC. Those are server-side capabilities today; see the Status section in the top-level README.
-- With WebSocket auth enabled, HELLO must carry a valid token and CHAT/SYNC take their identity from the session. `Main` currently leaves WebSocket auth off until the browser login screen (C5) can send a token.
+- Clients keep unACKed CHATs and resend them with the same `msgId` after a reconnect, send PING every 3 s and send SYNC with the highest `seq` seen right after HELLO.
+- With WebSocket auth enabled, HELLO must carry a valid token and CHAT/SYNC take their identity from the session. `Main` enables WebSocket auth because the login screen (C5) sends the token.
 
 ### View SQLite DB Command:
 

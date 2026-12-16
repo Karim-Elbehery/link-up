@@ -4,6 +4,7 @@ A real-time chat application. One laptop runs the **server** (Java); each phone 
 
 - **Server:** Java 21, Maven, Javalin (HTTP + WebSocket), SQLite
 - **Client:** plain HTML/CSS/JavaScript (works in a phone browser, no install)
+- **Desktop client:** JavaFX (Eclipse), uses Protocol B
 - **Team:**
   - Karim Elbehery -- 64-4140
   - Salma Islam -- 64-25819
@@ -21,7 +22,8 @@ A real-time chat application. One laptop runs the **server** (Java); each phone 
 ## Repository layout
 
 ```
-client/        web client (index.html, app.js, compact.js, style.css, stats.html)
+client/        web client (index.html, app.js, compact.js, style.css, stats.html, nacl.min.js)
+desktop-client/ JavaFX desktop client (Maven project, open it in Eclipse)
 server/        Java server (Maven project)
   src/main/java/edu/guc/messaging/
     server/        WebSocket server, connections, sessions
@@ -52,6 +54,10 @@ java -jar target/messaging-system.jar 8080
 2. Allow port 8080 through the firewall.
 3. On each phone (same Wi-Fi/hotspot) open `http://<laptop-ip>:8080/`.
 4. Metrics: `http://<laptop-ip>:8080/stats.html`.
+
+Encryption: type the same passphrase on every device at login (leave it empty for no encryption).
+
+Desktop client: in Eclipse use File > Import > Maven > Existing Maven Projects, pick `desktop-client/`, then run `Launcher.java` as a Java Application (or `mvn javafx:run` inside `desktop-client/`). Enter the laptop IP, port 8080 and your account.
 
 Some hotspots block devices from reaching each other (client isolation); use another hotspot or a router in that case.
 

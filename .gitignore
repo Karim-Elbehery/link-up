@@ -6,3 +6,9 @@ target/
 *.iml
 .DS_Store
 FIX.md
+
+# eclipse
+.classpath
+.project
+.settings/
+bin/
