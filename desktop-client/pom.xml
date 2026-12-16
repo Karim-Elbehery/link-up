@@ -4,9 +4,6 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <!-- JavaFX desktop client (Member C). Uses Protocol B (compact).
-       Eclipse: right click Launcher.java, Run As, Java Application
-       Terminal: mvn javafx:run -->
   <groupId>edu.guc.csen503</groupId>
   <artifactId>desktop-client</artifactId>
   <version>0.1.0-SNAPSHOT</version>
@@ -24,13 +21,11 @@
       <artifactId>javafx-controls</artifactId>
       <version>${javafx.version}</version>
     </dependency>
-    <!-- websocket client -->
     <dependency>
       <groupId>org.java-websocket</groupId>
       <artifactId>Java-WebSocket</artifactId>
       <version>1.5.7</version>
     </dependency>
-    <!-- XSalsa20 + Poly1305, same encryption as tweetnacl on the phones -->
     <dependency>
       <groupId>org.bouncycastle</groupId>
       <artifactId>bcprov-jdk18on</artifactId>

@@ -4,12 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
 
-// one message, same 7 fields as the server's Message.
-// compact format: T|msgId|from|to|seq|timestamp|base64(body)
 public class Msg {
 
     String msgId;
-    String type; // HELLO, CHAT, ACK, SYNC, PING, ERROR
+    String type;
     String from;
     String to;
     long seq;
@@ -22,7 +20,7 @@ public class Msg {
         m.type = type;
         m.from = from;
         m.to = to == null ? "" : to;
-        m.seq = 0; // the server gives the real seq
+        m.seq = 0;
         m.timestamp = System.currentTimeMillis();
         m.body = body == null ? "" : body;
         return m;
@@ -33,9 +31,8 @@ public class Msg {
         return code(type) + "|" + msgId + "|" + from + "|" + to + "|" + seq + "|" + timestamp + "|" + b64;
     }
 
-    /** throws IllegalArgumentException if the frame is broken */
     static Msg fromCompact(String raw) {
-        String[] f = raw.split("\\|", -1); // negative limit keeps empty fields at the end
+        String[] f = raw.split("\\|", -1);
         if (f.length != 7) {
             throw new IllegalArgumentException("expected 7 fields, got " + f.length);
         }
@@ -44,7 +41,7 @@ public class Msg {
         m.msgId = f[1];
         m.from = f[2];
         m.to = f[3];
-        m.seq = Long.parseLong(f[4]); // NumberFormatException is an IllegalArgumentException too
+        m.seq = Long.parseLong(f[4]);
         m.timestamp = Long.parseLong(f[5]);
         m.body = new String(Base64.getDecoder().decode(f[6]), StandardCharsets.UTF_8);
         return m;

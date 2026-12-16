@@ -8,7 +8,6 @@
     </head>
     <body>
         <main>
-            <!-- login / register screen (C5) -->
             <section id="login">
                 <h1>Messenger</h1>
                 <input
@@ -22,7 +21,6 @@
                     <option value="json">Protocol A - JSON</option>
                     <option value="compact">Protocol B - Compact</option>
                 </select>
-                <!-- C7: everyone types the same passphrase, leave empty for no encryption -->
                 <input
                     id="passphrase"
                     type="password"
@@ -35,15 +33,12 @@
                 <div id="loginError" class="error"></div>
             </section>
 
-            <!-- chat screen -->
             <section id="chat" hidden>
                 <div class="top">
-                    <!-- tap the status line to see the latency numbers (C8) -->
                     <span id="status">connecting...</span>
                     <button id="logoutBtn" class="small grey">Logout</button>
                 </div>
 
-                <!-- C1: one button per conversation + a way to start a new one -->
                 <div id="convs"></div>
                 <div class="row">
                     <input
@@ -58,7 +53,6 @@
                 <h3 id="peerTitle">pick a chat</h3>
                 <ul id="log"></ul>
                 <div class="row">
-                    <!-- textarea so messages can have several lines (Shift+Enter = new line, Enter = send) -->
                     <textarea
                         id="text"
                         rows="2"
@@ -68,7 +62,6 @@
                 </div>
             </section>
         </main>
-        <!-- tweetnacl, downloaded into client/ (no CDN, phones may have no internet on the hotspot) -->
         <script src="nacl.min.js"></script>
         <script src="compact.js"></script>
         <script src="app.js"></script>

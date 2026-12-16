@@ -24,8 +24,6 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.drafts.Draft_6455;
 import org.java_websocket.handshake.ServerHandshake;
 
-// Network part of the desktop app. Same rules as app.js:
-// pending until ACK, resend + SYNC on reconnect, dedup by msgId, PING every 3 s.
 public class ChatClient {
 
     public interface Listener {
@@ -44,7 +42,7 @@ public class ChatClient {
 
     private String me;
     private String token = "";
-    private byte[] key = null; // null = no encryption
+    private byte[] key = null;
 
     private WebSocketClient ws = null;
     private final Map<String, Msg> pending = new LinkedHashMap<>();
@@ -64,8 +62,6 @@ public class ChatClient {
         this.listener = listener;
     }
 
-    // login
-
     public void register(String username, String password) throws IOException {
         String[] r = post("/api/register", username, password);
         if (!r[0].startsWith("2")) {
@@ -78,11 +74,10 @@ public class ChatClient {
         if (!r[0].startsWith("2")) {
             throw new IOException(errorText(r[1], "wrong username or password"));
         }
-        token = jsonField(r[1], "token"); // answer is {"username":"...","token":"..."}
+        token = jsonField(r[1], "token");
         me = username;
     }
 
-    // returns {status code, body}
     private String[] post(String path, String username, String password) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL("http://" + host + ":" + port + path).openConnection();
         con.setRequestMethod("POST");
@@ -120,11 +115,9 @@ public class ChatClient {
     }
 
     private static String errorText(String body, String fallback) {
-        String e = jsonField(body, "error"); // server errors look like {"error":"..."}
+        String e = jsonField(body, "error");
         return e.isEmpty() ? fallback : e;
     }
-
-    // connection
 
     public void start(String passphrase) {
         if (passphrase != null && !passphrase.isEmpty()) {
@@ -176,13 +169,13 @@ public class ChatClient {
         listener.onStatus("online as " + me + " (compact" + (key != null ? ", encrypted" : "") + ")");
         send(Msg.create("HELLO", me, "", token));
         for (Msg m : pending.values()) {
-            send(m); // same msgId so the server ignores it if it already saved it
+            send(m);
         }
         send(Msg.create("SYNC", me, "", String.valueOf(lastSeq)));
     }
 
     private synchronized void closed(WebSocketClient socket) {
-        if (socket != ws) return; // an old socket we already gave up on
+        if (socket != ws) return;
         ws = null;
         listener.onStatus("offline, reconnecting in " + retry / 1000 + " s ...");
         scheduleReconnect();
@@ -201,7 +194,6 @@ public class ChatClient {
     private synchronized void heartbeat() {
         if (ws == null || !ws.isOpen()) return;
         if (System.currentTimeMillis() - lastRx > 6000) {
-            // nothing for 6 s, the connection is dead (wifi off never sends a close)
             WebSocketClient old = ws;
             ws = null;
             old.close();
@@ -221,8 +213,6 @@ public class ChatClient {
             return false;
         }
     }
-
-    // chat
 
     public synchronized String sendChat(String to, String text) {
         String body = key != null ? SecretBox.encryptText(text, key) : text;
@@ -247,9 +237,9 @@ public class ChatClient {
         if (m.type.equals("ACK")) {
             ack(m.body);
         } else if (m.type.equals("CHAT")) {
-            ack(m.msgId); // our own message came back, so the server has it
+            ack(m.msgId);
             if (m.seq > lastSeq) lastSeq = m.seq;
-            if (!shown.add(m.msgId)) return; // already shown
+            if (!shown.add(m.msgId)) return;
             boolean mine = m.from.equals(me);
             String peer = mine ? m.to : m.from;
             String text = key != null ? SecretBox.decryptText(m.body, key) : m.body;

@@ -25,7 +25,6 @@ public final class Main {
         MessageRepository messageRepo = new MessageRepository(db);
         AuthService authService = new AuthService(userRepo);
 
-        // The client login screen (C5) sends the token in HELLO, so WebSocket auth is on.
         ChatServer server = new ChatServer(
             config,
             metrics,

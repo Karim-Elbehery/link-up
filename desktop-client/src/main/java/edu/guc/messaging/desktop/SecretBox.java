@@ -12,9 +12,6 @@ import org.bouncycastle.crypto.macs.Poly1305;
 import org.bouncycastle.crypto.params.KeyParameter;
 import org.bouncycastle.crypto.params.ParametersWithIV;
 
-// Same as nacl.secretbox on the phones (XSalsa20 + Poly1305), using BouncyCastle.
-// key = first 32 bytes of SHA-512(passphrase)
-// body = base64(nonce 24 bytes + tag 16 bytes + ciphertext)
 public class SecretBox {
 
     private static final SecureRandom random = new SecureRandom();
@@ -36,7 +33,7 @@ public class SecretBox {
         XSalsa20Engine cipher = new XSalsa20Engine();
         cipher.init(true, new ParametersWithIV(new KeyParameter(key), nonce));
         byte[] polyKey = new byte[32];
-        cipher.processBytes(new byte[32], 0, 32, polyKey, 0); // nacl uses the first 32 stream bytes as the mac key
+        cipher.processBytes(new byte[32], 0, 32, polyKey, 0);
         byte[] c = new byte[msg.length];
         cipher.processBytes(msg, 0, msg.length, c, 0);
         byte[] tag = mac(polyKey, c);
@@ -65,7 +62,7 @@ public class SecretBox {
         byte[] polyKey = new byte[32];
         cipher.processBytes(new byte[32], 0, 32, polyKey, 0);
         if (!MessageDigest.isEqual(tag, mac(polyKey, c))) {
-            return "[cannot decrypt]"; // wrong passphrase or the message was changed
+            return "[cannot decrypt]";
         }
         byte[] plain = new byte[c.length];
         cipher.processBytes(c, 0, c.length, plain, 0);

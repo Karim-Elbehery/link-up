@@ -38,7 +38,6 @@ button {
     background: #fff;
     border-radius: 8px;
 }
-/* pre wrap keeps the line breaks and spaces exactly as the sender typed them */
 #log li {
     margin: 6px 8px;
     padding: 8px 10px;
@@ -86,7 +85,6 @@ button {
 #status {
     cursor: pointer;
 }
-/* conversation buttons (C1) */
 #convs {
     display: flex;
     flex-wrap: wrap;

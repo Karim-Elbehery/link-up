@@ -28,10 +28,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-// JavaFX window: login screen, then chats on the left and messages in the middle
 public class ChatApp extends Application {
 
-    // one line in a chat log
     private static class Line {
         String msgId;
         String text;
@@ -49,11 +47,10 @@ public class ChatApp extends Application {
     private Stage stage;
     private ChatClient client;
 
-    private final Map<String, List<Line>> chats = new LinkedHashMap<>(); // peer and its lines
+    private final Map<String, List<Line>> chats = new LinkedHashMap<>();
     private final Map<String, Integer> unread = new HashMap<>();
     private String currentPeer = null;
 
-    // chat screen controls
     private Label status;
     private VBox convBox;
     private Label peerTitle;
@@ -77,7 +74,6 @@ public class ChatApp extends Application {
         stage.show();
     }
 
-    // login screen
     private Scene loginScene() {
         TextField hostField = new TextField("localhost");
         TextField portField = new TextField("8080");
@@ -138,7 +134,6 @@ public class ChatApp extends Application {
         error.setText("please wait...");
 
         final ChatClient c = new ChatClient(host, port, makeListener());
-        // HTTP must not run on the JavaFX thread or the window freezes
         Thread t = new Thread(() -> {
             try {
                 if (register) c.register(user, pass);
@@ -158,7 +153,6 @@ public class ChatApp extends Application {
         t.start();
     }
 
-    // chat screen
     private Scene chatScene() {
         status = new Label("connecting...");
         status.setStyle("-fx-text-fill: #666;");
@@ -172,7 +166,6 @@ public class ChatApp extends Application {
         top.setAlignment(Pos.CENTER_LEFT);
         top.setPadding(new Insets(8));
 
-        // left side: conversations + new chat
         convBox = new VBox(4);
         TextField newPeer = new TextField();
         newPeer.setPromptText("username");
@@ -192,7 +185,6 @@ public class ChatApp extends Application {
         left.setPadding(new Insets(8));
         left.setPrefWidth(200);
 
-        // center: messages of the open chat
         peerTitle = new Label("pick a chat");
         peerTitle.setStyle("-fx-font-weight: bold;");
         messagesBox = new VBox(6);
@@ -208,7 +200,6 @@ public class ChatApp extends Application {
         Button sendBtn = new Button("Send");
         sendBtn.setPrefHeight(50);
         sendBtn.setOnAction(e -> sendTyped());
-        // Enter = send, Shift+Enter = new line (same as the phone page)
         input.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ENTER) {
                 e.consume();
@@ -254,7 +245,6 @@ public class ChatApp extends Application {
     }
 
     private ChatClient.Listener makeListener() {
-        // called from the network thread, so use runLater for the UI
         return new ChatClient.Listener() {
             public void onStatus(String text) {
                 Platform.runLater(() -> {
@@ -342,7 +332,6 @@ public class ChatApp extends Application {
             row.setAlignment(l.mine ? Pos.CENTER_RIGHT : Pos.CENTER_LEFT);
             messagesBox.getChildren().add(row);
         }
-        // scroll to the newest message after the layout is done
         Platform.runLater(() -> messagesScroll.setVvalue(1.0));
     }
 }
