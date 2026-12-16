@@ -25,14 +25,13 @@ public final class Main {
         MessageRepository messageRepo = new MessageRepository(db);
         AuthService authService = new AuthService(userRepo);
 
-        // Registration/login endpoints are live, but WebSocket auth stays off until the
-        // client login screen (C5) exists and can send a token in HELLO.
+        // The client login screen (C5) sends the token in HELLO, so WebSocket auth is on.
         ChatServer server = new ChatServer(
             config,
             metrics,
             authService,
             messageRepo,
-            false
+            true
         );
 
         Runtime.getRuntime().addShutdownHook(
