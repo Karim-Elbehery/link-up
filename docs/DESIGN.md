@@ -91,8 +91,8 @@ For EACH metric: setup (message size, number of clients, protocol, distance), 10
 | JSON, encrypted | 20 | 10.1 | 10.9 |
 | Compact, no encryption | 20 | 9.1 | 9.6 |
 | Compact, encrypted | 20 | 9.8 | 10.6 |
-| Phone near the AP | | | |
-| Phone far from the AP | | | |
+| Phone near the AP | 16 | 94.3 | 44.3 |
+| Phone far from the AP | 20 | 127.0 | 41.3 |
 
 - **Explanation:** on one laptop the network is almost free, so most of the time is the server saving to SQLite before it ACKs. Encryption adds about 1-2 ms (secretbox on both sides plus a longer base64 body). JSON and compact are within 1 ms of each other here because the frames are small; the difference should show more on Wi-Fi. At first, messages replayed by SYNC right after login were counted as latency, which made the average jump to 3 s, so the client now only counts messages sent after it connected.
 
