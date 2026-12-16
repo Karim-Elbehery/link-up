@@ -33,12 +33,12 @@ button {
 #log {
     list-style: none;
     padding: 0;
-    height: 55vh;
+    height: 50vh;
     overflow-y: auto;
     background: #fff;
     border-radius: 8px;
 }
-/* pre-wrap keeps the line breaks and spaces exactly as the sender typed them */
+/* pre wrap keeps the line breaks and spaces exactly as the sender typed them */
 #log li {
     margin: 6px 8px;
     padding: 8px 10px;
@@ -65,4 +65,55 @@ button {
 #status {
     font-size: 13px;
     color: #666;
+}
+.grey {
+    background: #8e8e93;
+}
+.small {
+    width: auto;
+    padding: 8px 12px;
+}
+.error {
+    color: #d70015;
+    font-size: 14px;
+    min-height: 18px;
+}
+.top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+#status {
+    cursor: pointer;
+}
+/* conversation buttons (C1) */
+#convs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+}
+#convs .conv {
+    width: auto;
+    margin: 0;
+    padding: 6px 12px;
+    background: #e5e5ea;
+    color: #000;
+    border-radius: 16px;
+}
+#convs .conv.active {
+    background: #0a84ff;
+    color: #fff;
+}
+#peerTitle {
+    margin: 8px 0 4px;
+    font-size: 16px;
+}
+#log li small {
+    display: block;
+    font-size: 11px;
+    opacity: 0.8;
+}
+#login .row button {
+    width: 50%;
 }
