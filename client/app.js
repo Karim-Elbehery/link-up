@@ -12,8 +12,10 @@ let unread = {};
 let currentPeer = null;
 
 let retry = 1000;
+const MAX_RETRY = 5000;
 let lastRx = Date.now();
 let reconnectTimer = null;
+let connectTimer = null;
 let loggedIn = false;
 let onlineSince = 0;
 
@@ -202,13 +204,32 @@ function handleError(m) {
 }
 
 function connect() {
-  clearTimeout(reconnectTimer);
   if (!loggedIn) return;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${scheme}://${location.host}/ws/${protocol}`);
+  const socket = new WebSocket(`${scheme}://${location.host}/ws/${protocol}`);
+  ws = socket;
   setStatus('connecting...');
 
-  ws.onopen = () => {
+  // A connection attempt that hangs must not block later retries.
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (ws !== socket || socket.readyState !== WebSocket.CONNECTING) return;
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    try {
+      socket.close();
+    } catch (e) {}
+    ws = null;
+    setStatus('connection timed out, retrying...');
+    scheduleReconnect();
+  }, 5000);
+
+  socket.onopen = () => {
+    if (ws !== socket) return;
+    clearTimeout(connectTimer);
+    connectTimer = null;
     retry = 1000;
     lastRx = Date.now();
     onlineSince = Date.now();
@@ -218,7 +239,8 @@ function connect() {
     sendRaw(makeMessage('SYNC', '', String(lastSeq)));
   };
 
-  ws.onmessage = (e) => {
+  socket.onmessage = (e) => {
+    if (ws !== socket) return;
     lastRx = Date.now();
     let m;
     try {
@@ -232,7 +254,11 @@ function connect() {
     else if (m.type === 'ERROR') handleError(m);
   };
 
-  ws.onclose = () => {
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    clearTimeout(connectTimer);
+    connectTimer = null;
+    ws = null;
     setStatus('offline, reconnecting...');
     scheduleReconnect();
   };
@@ -240,14 +266,26 @@ function connect() {
 
 function scheduleReconnect() {
   if (!loggedIn) return;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(connect, retry);
-  retry = Math.min(retry * 2, 10000);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, retry);
+  retry = Math.min(retry * 2, MAX_RETRY);
 }
 
 function reconnectNow() {
   if (!loggedIn) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (ws) {
+    const old = ws;
+    ws = null;
+    old.onclose = null;
+    try {
+      old.close();
+    } catch (e) {}
+  }
   retry = 1000;
   connect();
 }
@@ -256,6 +294,7 @@ setInterval(() => {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   if (Date.now() - lastRx > 6000) {
     const old = ws;
+    ws = null;
     old.onclose = null;
     try {
       old.close();
@@ -329,11 +368,17 @@ function startChat(username) {
 function logout(reason) {
   loggedIn = false;
   clearTimeout(reconnectTimer);
+  clearTimeout(connectTimer);
+  reconnectTimer = null;
+  connectTimer = null;
   if (ws) {
-    ws.onclose = null;
-    ws.close();
+    const old = ws;
+    ws = null;
+    old.onclose = null;
+    try {
+      old.close();
+    } catch (e) {}
   }
-  ws = null;
   token = '';
   $('chat').hidden = true;
   $('login').hidden = false;

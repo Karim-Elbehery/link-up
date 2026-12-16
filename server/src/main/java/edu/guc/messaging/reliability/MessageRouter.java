@@ -24,7 +24,7 @@ public final class MessageRouter {
     private final MessageRepository repository;
     private final ConnectionManager connections;
     private final MetricsRegistry metrics;
-    /** Null means "no authentication" (tests and the temporary no-auth client mode). */
+    /** Null means "no authentication" (only used by tests and benchmark tools). */
     private final AuthService authService;
 
     public MessageRouter(
@@ -222,7 +222,8 @@ public final class MessageRouter {
                 replay(session, user, lastSeq);
             }
             case ACK -> {
-                // TODO (B): client confirmed delivery -> mark delivered (stop retrying).
+                // Delivery reliability is driven by the server ACK to the sender;
+                // clients do not need to send ACK frames back to the server.
             }
             case ERROR -> {
                 /* clients should not send these; ignore */

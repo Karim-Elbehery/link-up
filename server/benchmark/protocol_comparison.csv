@@ -1,0 +1,3 @@
+protocol,pairs,clients,samples,avg_latency_ms,p95_latency_ms,avg_chat_frame_bytes
+json,5,10,100,368.183,722.520,128.0
+compact,5,10,100,422.192,832.922,64.5

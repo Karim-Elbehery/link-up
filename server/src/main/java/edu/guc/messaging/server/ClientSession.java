@@ -38,8 +38,8 @@ public final class ClientSession {
 
     /** Encodes with this session's protocol and sends. Returns the number of characters sent, or 0 on failure. */
     public int send(Message message) {
-        String raw = codec.encode(message);
         try {
+            String raw = codec.encode(message);
             // Only one thread may write to a WebSocket at a time.
             synchronized (this) {
                 ctx.send(raw);
