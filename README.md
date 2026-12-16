@@ -34,7 +34,7 @@ server/        Java server (Maven project)
     metrics/       counters shown at /stats
     benchmark/     load generator used for the performance section
   src/test/        unit tests
-docs/          design document (PDF source), protocol specification, team plan
+docs/          design document (Design.pdf + Markdown source), protocol specification
 ```
 
 ## Run
@@ -63,17 +63,21 @@ Some hotspots block devices from reaching each other (client isolation); use ano
 
 ## Benchmark
 
-With the server running on port 8080:
+With the server running on port 8080 and a clean database (benchmark users are registered automatically through `/api/register` and `/api/login`):
 
 ```bash
 cd server
+mvn compile
 java -cp target/classes edu.guc.messaging.benchmark.LoadClient
 # writes benchmark/scalability.csv
+java -cp target/classes edu.guc.messaging.benchmark.ProtocolBenchmark
+# writes benchmark/protocol_comparison.csv
 ```
 
-`N` is the number of sender/receiver pairs, so each run opens `2N` WebSocket clients. The generator measures the receiver's `CHAT` frame (end-to-end delivery), not server ACK latency. Use `java -cp target/classes ...` after `mvn test`/`mvn compile`; `mvn package` also puts the class in the shaded jar.
+`LoadClient` runs `N` sender/receiver pairs (`2N` authenticated WebSocket clients) and measures the receiver's `CHAT` frame (end-to-end delivery), not server ACK latency. `ProtocolBenchmark` runs 5 pairs (10 clients) for Protocol A (`/ws/json`) and Protocol B (`/ws/compact`) and compares delivery latency and frame size.
 
 ## Documentation
 
-- [`docs/DESIGN.md`](docs/DESIGN.md): architecture, additional features, performance evaluation (source of the PDF report)
-- [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md): both protocols in detail
+- [`docs/Design.pdf`](docs/Design.pdf): the 3-page design report (protocols, extra features, performance evaluation)
+- [`docs/DESIGN.md`](docs/DESIGN.md): Markdown source of the report
+- [`docs/PROTOCOLS.md`](docs/PROTOCOLS.md): both protocols in detail with validation rules and examples

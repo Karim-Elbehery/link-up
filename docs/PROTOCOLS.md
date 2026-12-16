@@ -5,14 +5,14 @@ Both protocols run over WebSocket (`/ws/json`, `/ws/compact`) and carry the same
 
 ## Message types (shared)
 
-| Type  | Direction                             | Meaning                           | `body`                                                                        |
-| ----- | ------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------- |
-| HELLO | client -> server                      | identifies the connection         | login token from `/api/login` (checked by the server)                          |
-| CHAT  | client -> server, server -> recipient | chat message                      | message text, or base64 ciphertext when the passphrase is set                 |
-| ACK   | server -> client                      | "I received/saved this `msgId`"   | the acknowledged `msgId`                                                      |
-| SYNC  | client -> server                      | "replay everything after seq N"   | last seq seen, as a decimal string (empty or `0` = everything)                |
-| PING  | both                                  | heartbeat                         | empty; the server echoes it back                                              |
-| ERROR | server -> client                      | a frame or operation was rejected | reason text                                                                   |
+| Type  | Direction                             | Meaning                           | `body`                                                         |
+| ----- | ------------------------------------- | --------------------------------- | -------------------------------------------------------------- |
+| HELLO | client -> server                      | identifies the connection         | login token from `/api/login` (checked by the server)          |
+| CHAT  | client -> server, server -> recipient | chat message                      | message text, or base64 ciphertext when the passphrase is set  |
+| ACK   | server -> client                      | "I received/saved this `msgId`"   | the acknowledged `msgId`                                       |
+| SYNC  | client -> server                      | "replay everything after seq N"   | last seq seen, as a decimal string (empty or `0` = everything) |
+| PING  | both                                  | heartbeat                         | empty; the server echoes it back                               |
+| ERROR | server -> client                      | a frame or operation was rejected | reason text                                                    |
 
 The ACK's `body` is the acknowledged `msgId`; the ACK frame itself has a new `msgId`.
 PING is echoed but not counted in `/stats`; every other received frame is counted.
@@ -81,7 +81,7 @@ C|123e4567-e89b-42d3-a456-426614174000|ali|sara|42|1760000000000|aGVsbG8=
 - Measured size for the same representative CHAT (UUID `msgId`, `ali` -> `sara`, seq 42, timestamp 1760000000000), counted as UTF-8 bytes:
   - body `hello`: JSON **137** bytes, compact **73** bytes (64 bytes / 46.7% smaller).
   - body `مرحبا`: JSON **142** bytes, compact **81** bytes (61 bytes / 43.0% smaller).
-  - These numbers were produced with `client/compact.js` for the frame comparison. The committed scalability benchmark [`server/benchmark/scalability.csv`](../server/benchmark/scalability.csv) exercises **JSON only**, so an A/B latency comparison is not claimed yet.
+  - The committed A/B benchmark results are in [`server/benchmark/protocol_comparison.csv`](../server/benchmark/protocol_comparison.csv): 100 samples per protocol (5 pairs, 10 clients), avg CHAT frame 128.0 B (JSON) vs 64.5 B (compact), with avg delivery latency 368.18 ms vs 422.19 ms on one loopback run (explained in `DESIGN.md` section 8.2). The scalability benchmark in [`server/benchmark/scalability.csv`](../server/benchmark/scalability.csv) exercises **JSON only**.
 
 ## Reliability rules (both protocols)
 
@@ -90,7 +90,7 @@ C|123e4567-e89b-42d3-a456-426614174000|ali|sara|42|1760000000000|aGVsbG8=
 - The server assigns the global `seq`. A duplicate resend can consume a seq number and leave a gap, so clients compare `seq > lastSeq`, not contiguity.
 - On reconnect a client sends SYNC with its last seq; the server replays every message where the user is sender or recipient, in seq order, one frame each.
 - Clients keep unACKed CHATs and resend them with the same `msgId` after a reconnect, send PING every 3 s and send SYNC with the highest `seq` seen right after HELLO.
-- With WebSocket auth enabled, HELLO must carry a valid token and CHAT/SYNC take their identity from the session. `Main` enables WebSocket auth because the login screen (C5) sends the token.
+- With WebSocket auth enabled, HELLO must carry a valid token and CHAT/SYNC take their identity from the session. `Main` enables WebSocket auth because the login screen sends the token in HELLO.
 
 ### View SQLite DB Command:
 

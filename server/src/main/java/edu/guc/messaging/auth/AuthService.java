@@ -35,7 +35,11 @@ public final class AuthService {
      * @throws edu.guc.messaging.storage.DuplicateUserException if the username exists
      */
     public void register(String username, String password) {
-        if (username == null || username.isBlank()) {
+        if (
+            username == null ||
+            username.isBlank() ||
+            username.indexOf('|') >= 0
+        ) {
             throw new IllegalArgumentException("Invalid username");
         }
         if (password == null || password.isEmpty()) {

@@ -58,9 +58,10 @@ public final class ChatServer {
     }
 
     /**
-     * Explicit switch used while the browser client has no login screen (C5):
-     * keep registration/login working through {@code authService}, but leave
-     * WebSocket identity in no-auth mode.
+     * Explicit switch for tests and benchmark tools: registration/login still
+     * work through {@code authService}, while WebSocket identity can be left in
+     * no-auth mode when {@code enforceWebSocketAuth} is false. Production
+     * ({@code Main}) always enables WebSocket auth.
      */
     public ChatServer(
         ServerConfig config,
